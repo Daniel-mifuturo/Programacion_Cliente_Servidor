@@ -1,0 +1,10 @@
+# Archivos compilados de Java
+/build/
+/dist/
+
+# Configuración privada de NetBeans
+/nbproject/private/
+
+# Archivos temporales
+*.class
+*.log
