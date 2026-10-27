@@ -20,6 +20,8 @@ public class FrmRegistro extends javax.swing.JFrame {
      */
     public FrmRegistro() {
         initComponents();
+        this.setLocationRelativeTo(null);
+        this.setResizable(false);
     }
 
     /**
@@ -55,11 +57,11 @@ public class FrmRegistro extends javax.swing.JFrame {
 
         jLabel1.setText("Nombre Completo:");
 
-        jLabel2.setText("Telefono:");
+        jLabel2.setText("Teléfono:");
 
         jLabel3.setText("Dato adicional(Opcional)");
 
-        jLabel4.setText("Correo electronico");
+        jLabel4.setText("Correo electrónico");
 
         jLabel5.setText("Contraseña");
 
