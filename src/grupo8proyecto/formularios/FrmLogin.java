@@ -3,9 +3,15 @@
  * Click nbfs://nbhost/SystemFileSystem/Templates/GUIForms/JFrame.java to edit this template
  */
 package grupo8proyecto.formularios;
+import grupo8proyecto.dao.BitacoraAccesoDAO;
+import grupo8proyecto.dao.ErroresBD;
 import grupo8proyecto.dao.UsuarioDAO;
-import grupo8proyecto.dao.UsuarioDAOImpl;
-import grupo8proyecto.dao.UsuarioDAOInterf;
+import grupo8proyecto.excepciones.UsuarioInactivoException;
+import grupo8proyecto.modelo.BitacoraAcceso;
+import grupo8proyecto.modelo.Usuario;
+import grupo8proyecto.seguridad.Sesion;
+import grupo8proyecto.seguridad.Validaciones;
+import java.sql.SQLException;
 import javax.swing.JOptionPane;
 
 /**
@@ -158,24 +164,70 @@ public class FrmLogin extends javax.swing.JFrame {
     }//GEN-LAST:event_jButton2ActionPerformed
 
     private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
-        String usuario = jTextField1.getText();
-        String password = new String (jPasswordField1.getPassword());
-        
-        UsuarioDAO dao = new UsuarioDAO();
-        
-        if (dao.validarUsuario(usuario, password)) {
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Bienvenido " + usuario
-            );
-        } else {
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Usuario o contraseña incorrectos"
-            );
-        }
-    
+        iniciarSesion();
     }//GEN-LAST:event_jButton1ActionPerformed
+
+    /**
+     * Valida los campos, consulta MySQL, registra el intento en la bitácora
+     * y abre la ventana principal si el acceso es correcto.
+     */
+    private void iniciarSesion() {
+        String correo = jTextField1.getText().trim();
+        String password = new String(jPasswordField1.getPassword());
+
+        // 1. Validar antes de consultar MySQL
+        if (correo.isEmpty() || password.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Debe ingresar el correo y la contraseña.",
+                    "Campos vacíos", JOptionPane.WARNING_MESSAGE);
+            (correo.isEmpty() ? jTextField1 : jPasswordField1).requestFocus();
+            return;
+        }
+        if (!Validaciones.esCorreoValido(correo)) {
+            JOptionPane.showMessageDialog(this, "El formato del correo no es válido.",
+                    "Correo inválido", JOptionPane.WARNING_MESSAGE);
+            jTextField1.requestFocus();
+            return;
+        }
+
+        // 2. Consultar MySQL
+        Usuario usuario;
+        try {
+            usuario = new UsuarioDAO().autenticar(correo, password);
+        } catch (UsuarioInactivoException ex) {
+            registrarIntento(correo, BitacoraAcceso.INACTIVO);
+            JOptionPane.showMessageDialog(this, ex.getMessage(),
+                    "Cuenta desactivada", JOptionPane.WARNING_MESSAGE);
+            return;
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(this, ErroresBD.mensaje(ex),
+                    "Error de base de datos", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        if (usuario == null) {
+            registrarIntento(correo, BitacoraAcceso.FALLIDO);
+            JOptionPane.showMessageDialog(this, "Correo o contraseña incorrectos.",
+                    "Acceso denegado", JOptionPane.ERROR_MESSAGE);
+            jPasswordField1.setText("");
+            jPasswordField1.requestFocus();
+            return;
+        }
+
+        // 3. Acceso correcto: guardar la sesión y abrir la ventana principal
+        registrarIntento(correo, BitacoraAcceso.EXITOSO);
+        Sesion.iniciar(usuario);
+        new FrmMenuPrincipal(usuario).setVisible(true);
+        this.dispose();
+    }
+
+    /** Si la bitácora falla, no se bloquea el login: solo se informa en consola. */
+    private void registrarIntento(String correo, String resultado) {
+        try {
+            new BitacoraAccesoDAO().registrar(correo, resultado);
+        } catch (SQLException ex) {
+            logger.log(java.util.logging.Level.WARNING, "No se pudo registrar en la bitácora", ex);
+        }
+    }
 
     private void jButton3ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton3ActionPerformed
         new FrmRegistro().setVisible(true);
@@ -192,7 +244,7 @@ public class FrmLogin extends javax.swing.JFrame {
     }//GEN-LAST:event_jButton4ActionPerformed
 
     private void jPasswordField1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jPasswordField1ActionPerformed
-        // TODO add your handling code here:
+        iniciarSesion(); // Enter en la contraseña también inicia sesión
     }//GEN-LAST:event_jPasswordField1ActionPerformed
 
     /**

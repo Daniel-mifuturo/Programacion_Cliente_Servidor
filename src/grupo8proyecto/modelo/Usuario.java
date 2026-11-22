@@ -1,26 +1,50 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package grupo8proyecto.modelo;
 
+import java.time.LocalDateTime;
+
 /**
+ * Usuario del sistema (tabla usuarios).
  *
- * @author daniel
+ * No guarda la contraseña, el hash ni el salt: esos datos solo se manejan
+ * dentro de UsuarioDAO y nunca llegan a las ventanas.
+ *
+ * @author daniel, Derek Salas
  */
 public class Usuario {
-    
-    private int id;
-    private String password;
-    private String usuario;
 
-    public Usuario(int id, String password, String usuario) {
-        this.id = id;
-        this.password = password;
-        this.usuario = usuario;
+    public static final String ROL_ADMINISTRADOR = "ADMINISTRADOR";
+    public static final String ROL_USUARIO = "USUARIO";
+
+    private int id;
+    private String nombreCompleto;
+    private String telefono;
+    private String datoAdicional;
+    private String correo;
+    private String rol;
+    private boolean activo;
+    private LocalDateTime fechaRegistro;
+
+    public Usuario() {
+        this.rol = ROL_USUARIO;
+        this.activo = true;
     }
 
-    
+    public Usuario(int id, String nombreCompleto, String telefono, String datoAdicional,
+            String correo, String rol, boolean activo, LocalDateTime fechaRegistro) {
+        this.id = id;
+        this.nombreCompleto = nombreCompleto;
+        this.telefono = telefono;
+        this.datoAdicional = datoAdicional;
+        this.correo = correo;
+        this.rol = rol;
+        this.activo = activo;
+        this.fechaRegistro = fechaRegistro;
+    }
+
+    public boolean esAdministrador() {
+        return ROL_ADMINISTRADOR.equalsIgnoreCase(rol);
+    }
+
     public int getId() {
         return id;
     }
@@ -29,25 +53,64 @@ public class Usuario {
         this.id = id;
     }
 
-    public String getPassword() {
-        return password;
+    public String getNombreCompleto() {
+        return nombreCompleto;
     }
 
-    public void setClave(String password) {
-        this.password = password;
+    public void setNombreCompleto(String nombreCompleto) {
+        this.nombreCompleto = nombreCompleto;
     }
 
-    public String getUsuario() {
-        return usuario;
+    public String getTelefono() {
+        return telefono;
     }
 
-    public void setUsuario(String usuario) {
-        this.usuario = usuario;
+    public void setTelefono(String telefono) {
+        this.telefono = telefono;
     }
 
-    
-    
-    
-    
-    
+    public String getDatoAdicional() {
+        return datoAdicional;
+    }
+
+    public void setDatoAdicional(String datoAdicional) {
+        this.datoAdicional = datoAdicional;
+    }
+
+    public String getCorreo() {
+        return correo;
+    }
+
+    public void setCorreo(String correo) {
+        this.correo = correo;
+    }
+
+    public String getRol() {
+        return rol;
+    }
+
+    public void setRol(String rol) {
+        this.rol = rol;
+    }
+
+    public boolean isActivo() {
+        return activo;
+    }
+
+    public void setActivo(boolean activo) {
+        this.activo = activo;
+    }
+
+    public LocalDateTime getFechaRegistro() {
+        return fechaRegistro;
+    }
+
+    public void setFechaRegistro(LocalDateTime fechaRegistro) {
+        this.fechaRegistro = fechaRegistro;
+    }
+
+    @Override
+    public String toString() {
+        return nombreCompleto + " (" + correo + ")";
+    }
 }

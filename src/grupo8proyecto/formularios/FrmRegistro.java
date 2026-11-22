@@ -4,7 +4,11 @@
  */
 package grupo8proyecto.formularios;
 
+import grupo8proyecto.dao.ErroresBD;
 import grupo8proyecto.dao.UsuarioDAO;
+import grupo8proyecto.modelo.Usuario;
+import grupo8proyecto.seguridad.Validaciones;
+import java.sql.SQLException;
 import javax.swing.JOptionPane;
 
 /**
@@ -157,26 +161,80 @@ public class FrmRegistro extends javax.swing.JFrame {
 
     private void btnGuardarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnGuardarActionPerformed
 
+        registrar();
+    }//GEN-LAST:event_btnGuardarActionPerformed
+
+    /**
+     * Valida los datos, pide confirmación y guarda el usuario con la
+     * contraseña cifrada (SHA-256 + salt). Los usuarios nuevos tienen rol USUARIO.
+     */
+    private void registrar() {
         String nombre = txtNombre.getText().trim();
         String telefono = txtTelefono.getText().trim();
         String adicional = txtAdicional.getText().trim();
         String correo = txtCorreo.getText().trim();
         String contrasena = new String(txtContrasena.getPassword());
 
-        UsuarioDAO dao = new UsuarioDAO();
-
         if (nombre.isEmpty() || telefono.isEmpty() || correo.isEmpty() || contrasena.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Debe completar los campos obligatorios");
-        } else if (dao.existeCorreo(correo)) {
-            JOptionPane.showMessageDialog(this, "Ese correo ya está registrado");
-        } else if (dao.registrarUsuario(nombre, telefono, adicional, correo, contrasena)) {
-            JOptionPane.showMessageDialog(this, "Usuario registrado con éxito");
-            btnLimpiarActionPerformed(null);
-        } else {
-            JOptionPane.showMessageDialog(this, "No se pudo guardar el usuario");
+            JOptionPane.showMessageDialog(this,
+                    "Debe completar los campos obligatorios: nombre, teléfono, correo y contraseña.",
+                    "Campos obligatorios", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (!Validaciones.esTelefonoValido(telefono)) {
+            JOptionPane.showMessageDialog(this, "El teléfono debe tener 8 dígitos, sin guiones ni espacios.",
+                    "Teléfono inválido", JOptionPane.WARNING_MESSAGE);
+            txtTelefono.requestFocus();
+            return;
+        }
+        if (!Validaciones.esCorreoValido(correo)) {
+            JOptionPane.showMessageDialog(this, "El formato del correo no es válido (ejemplo: nombre@correo.com).",
+                    "Correo inválido", JOptionPane.WARNING_MESSAGE);
+            txtCorreo.requestFocus();
+            return;
+        }
+        if (contrasena.length() < 6) {
+            JOptionPane.showMessageDialog(this, "La contraseña debe tener al menos 6 caracteres.",
+                    "Contraseña corta", JOptionPane.WARNING_MESSAGE);
+            txtContrasena.requestFocus();
+            return;
         }
 
-    }//GEN-LAST:event_btnGuardarActionPerformed
+        UsuarioDAO dao = new UsuarioDAO();
+        try {
+            if (dao.existeCorreo(correo)) {
+                JOptionPane.showMessageDialog(this, "Ese correo ya está registrado.",
+                        "Correo duplicado", JOptionPane.WARNING_MESSAGE);
+                txtCorreo.requestFocus();
+                return;
+            }
+
+            int respuesta = JOptionPane.showConfirmDialog(this,
+                    "¿Desea registrar al usuario " + nombre + " con el correo " + correo + "?",
+                    "Confirmar registro", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+            if (respuesta != JOptionPane.YES_OPTION) {
+                return;
+            }
+
+            Usuario nuevo = new Usuario();
+            nuevo.setNombreCompleto(nombre);
+            nuevo.setTelefono(telefono);
+            nuevo.setDatoAdicional(adicional);
+            nuevo.setCorreo(correo);
+
+            if (dao.registrarUsuario(nuevo, contrasena)) {
+                JOptionPane.showMessageDialog(this, "Usuario registrado con éxito. Ya puede iniciar sesión.",
+                        "Registro exitoso", JOptionPane.INFORMATION_MESSAGE);
+                btnLimpiarActionPerformed(null);
+            } else {
+                JOptionPane.showMessageDialog(this, "No se pudo guardar el usuario.",
+                        "Error", JOptionPane.ERROR_MESSAGE);
+            }
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(this, ErroresBD.mensaje(ex),
+                    "Error de base de datos", JOptionPane.ERROR_MESSAGE);
+        }
+    }
 
     private void btnLimpiarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnLimpiarActionPerformed
         txtNombre.setText("");
