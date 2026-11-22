@@ -256,13 +256,9 @@ public class FrmMenuPrincipal extends javax.swing.JFrame {
      * Abre el módulo de citas.
      */
     private void btnCitasActionPerformed(java.awt.event.ActionEvent evt) {
-
-        JOptionPane.showMessageDialog(
-                this,
-                "El módulo de citas estará disponible próximamente.",
-                "Módulo de citas",
-                JOptionPane.INFORMATION_MESSAGE
-        );
+        FrmCitas ventanaCitas = new FrmCitas();
+        ventanaCitas.setLocationRelativeTo(null);
+        ventanaCitas.setVisible(true);
     }
 
     /**

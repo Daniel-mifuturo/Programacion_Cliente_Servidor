@@ -11,36 +11,41 @@ import java.sql.SQLException;
  * Usa la clase Conexion del grupo y las columnas reales de la tabla usuarios
  * (correo, contrasena).
  */
+
 public class RecuperacionDAO {
 
-    /** Devuelve true si el correo existe en la tabla usuarios. */
+    /**
+     * Devuelve true si el correo existe en la tabla usuarios.
+     */
     public boolean existeCorreo(String correo) throws SQLException {
+
         String sql = "SELECT 1 FROM usuarios WHERE correo = ?";
-        try (Connection con = Conexion.conectar()) {
-            if (con == null) {
-                throw new SQLException(Conexion.getUltimoError());
-            }
-            try (PreparedStatement ps = con.prepareStatement(sql)) {
-                ps.setString(1, correo);
-                try (ResultSet rs = ps.executeQuery()) {
-                    return rs.next();
-                }
+
+        try (Connection con = Conexion.conectar(); PreparedStatement ps = con.prepareStatement(sql)) {
+
+            ps.setString(1, correo);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
             }
         }
     }
 
-    /** Actualiza la contraseña. Devuelve true si se modificó el usuario. */
-    public boolean actualizarContrasena(String correo, String nuevaContrasena) throws SQLException {
+    /**
+     * Actualiza la contraseña. Devuelve true si se modificó el usuario.
+     */
+    public boolean actualizarContrasena(
+            String correo,
+            String nuevaContrasena) throws SQLException {
+
         String sql = "UPDATE usuarios SET contrasena = ? WHERE correo = ?";
-        try (Connection con = Conexion.conectar()) {
-            if (con == null) {
-                throw new SQLException(Conexion.getUltimoError());
-            }
-            try (PreparedStatement ps = con.prepareStatement(sql)) {
-                ps.setString(1, nuevaContrasena);
-                ps.setString(2, correo);
-                return ps.executeUpdate() == 1;
-            }
+
+        try (Connection con = Conexion.conectar(); PreparedStatement ps = con.prepareStatement(sql)) {
+
+            ps.setString(1, nuevaContrasena);
+            ps.setString(2, correo);
+
+            return ps.executeUpdate() == 1;
         }
     }
 }

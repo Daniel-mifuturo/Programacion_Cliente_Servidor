@@ -2,6 +2,7 @@ package grupo8proyecto.dao;
 
 import grupo8proyecto.conexion.Conexion;
 import grupo8proyecto.modelo.Cita;
+import grupo8proyecto.formularios.FrmCitas;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -23,12 +24,8 @@ public class CitaDAO {
 
     // Abre una conexion nueva, si falla, lanza el error en vez de devolver null
     private Connection abrirConexion() throws SQLException {
-        Connection con = Conexion.conectar();
-        if (con == null) {
-            throw new SQLException(Conexion.getUltimoError());
-        }
-        return con;
-    }
+        return Conexion.conectar();
+}
 
     // Pasa cada fila del ResultSet a un objeto Cita
     private List<Cita> leerCitas(ResultSet rs) throws SQLException {
