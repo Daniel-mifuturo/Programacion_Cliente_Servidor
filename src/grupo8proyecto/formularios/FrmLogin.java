@@ -217,18 +217,8 @@ public class FrmLogin extends javax.swing.JFrame {
     }//GEN-LAST:event_jTextField1ActionPerformed
 
     private void jButton4ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton4ActionPerformed
-        // TODO add your handling code here:
-        jButton4.addActionListener(e -> {String correo = JOptionPane.showInputDialog(this,
-            "Por favor, escriba su email: ","Recuperación de contraseña",JOptionPane.QUESTION_MESSAGE);
-        if (correo == null || correo.trim().isEmpty()){
-                JOptionPane.showMessageDialog(null, "Debes escribir el email para realizar la solicitud");
-            } else if (!correo.matches("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$")){
-                JOptionPane.showMessageDialog(null, "Dirección de email invalida");                        
-            } else {
-                UsuarioDAOInterf dao = new UsuarioDAOImpl();
-                dao.Passwordreset(correo);
-            }
-        });    
+        new FrmRecuperarContrasena(this).setVisible(true);
+        this.setVisible(false);   
     }//GEN-LAST:event_jButton4ActionPerformed
 
     private void jPasswordField1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jPasswordField1ActionPerformed
