@@ -3,6 +3,7 @@
  * Click nbfs://nbhost/SystemFileSystem/Templates/GUIForms/JFrame.java to edit this template
  */
 package grupo8proyecto.formularios;
+import grupo8proyecto.modelo.Usuario;
 import grupo8proyecto.dao.UsuarioDAO;
 import grupo8proyecto.dao.UsuarioDAOImpl;
 import grupo8proyecto.dao.UsuarioDAOInterf;
@@ -112,10 +113,12 @@ public class FrmLogin extends javax.swing.JFrame {
                 .addContainerGap()
                 .addComponent(jLabel3, javax.swing.GroupLayout.PREFERRED_SIZE, 24, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+		.addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addComponent(jLabel1, javax.swing.GroupLayout.PREFERRED_SIZE, 16, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(jButton1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(jTextField1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(jLabel1, javax.swing.GroupLayout.PREFERRED_SIZE, 16, javax.swing.GroupLayout.PREFERRED_SIZE))
+                    .addComponent(jTextField1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)))
+
                 .addGap(13, 13, 13)
                 .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(jButton3, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
@@ -158,22 +161,49 @@ public class FrmLogin extends javax.swing.JFrame {
     }//GEN-LAST:event_jButton2ActionPerformed
 
     private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
-        String usuario = jTextField1.getText();
-        String password = new String (jPasswordField1.getPassword());
-        
-        UsuarioDAO dao = new UsuarioDAO();
-        
-        if (dao.validarUsuario(usuario, password)) {
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Bienvenido " + usuario
-            );
-        } else {
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Usuario o contraseña incorrectos"
-            );
+        String correo = jTextField1.getText().trim();
+
+        String password = new String(jPasswordField1.getPassword());
+
+        if (correo.isEmpty() || password.isEmpty()) {
+
+        JOptionPane.showMessageDialog(
+            this,
+            "Debe ingresar el correo y la contraseña.",
+            "Campos obligatorios",
+            JOptionPane.WARNING_MESSAGE
+        );
+
+        return;
         }
+
+        UsuarioDAO dao = new UsuarioDAO();
+
+        Usuario usuario = dao.autenticarUsuario(correo, password);
+
+        if (usuario != null) {
+
+        JOptionPane.showMessageDialog(
+            this,
+            "Bienvenido " + usuario.getNombreCompleto()
+        );
+
+        FrmMenuPrincipal menu = new FrmMenuPrincipal(usuario);
+
+        menu.setVisible(true);
+
+        this.dispose();
+
+        } else {
+
+        JOptionPane.showMessageDialog(
+            this,
+            "Usuario o contraseña incorrectos",
+            "Error de autenticación",
+            JOptionPane.ERROR_MESSAGE
+        );
+    }
+
     
     }//GEN-LAST:event_jButton1ActionPerformed
 
@@ -243,3 +273,4 @@ public class FrmLogin extends javax.swing.JFrame {
     private javax.swing.JTextField jTextField1;
     // End of variables declaration//GEN-END:variables
 }
+

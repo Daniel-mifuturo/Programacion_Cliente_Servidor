@@ -3,6 +3,7 @@
  * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
  */
 package grupo8proyecto.dao;
+import grupo8proyecto.modelo.Usuario;
 import grupo8proyecto.conexion.Conexion;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -82,5 +83,40 @@ public class UsuarioDAO {
 
         return false;
     }
+    public Usuario autenticarUsuario(String correo, String password) {
+
+    String sql = "SELECT id, nombre_completo, correo, contrasena, rol "
+               + "FROM usuarios WHERE correo = ? AND contrasena = ?";
+
+    try (
+        Connection con = Conexion.conectar();
+        PreparedStatement ps = con.prepareStatement(sql)
+    ) {
+
+        ps.setString(1, correo);
+        ps.setString(2, password);
+
+        try (ResultSet rs = ps.executeQuery()) {
+
+            if (rs.next()) {
+
+                Usuario usuario = new Usuario(
+                    rs.getInt("id"),
+                    rs.getString("nombre_completo"),
+                    rs.getString("correo"),
+                    rs.getString("contrasena"),
+                    rs.getString("rol")
+                );
+
+                return usuario;
+            }
+        }
+
+    } catch (Exception e) {
+        System.out.println("Error al autenticar: " + e.getMessage());
+    }
+
+    return null;
+}
 
 }

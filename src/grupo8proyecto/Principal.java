@@ -19,11 +19,8 @@ import javax.swing.SwingUtilities;
 public class Principal {
 
     public static void main(String[] args) {
+        
         if (!Conexion.probarConexion()) {
-            JOptionPane.showMessageDialog(null,
-                    "No se pudo conectar a la base de datos.\n" + Conexion.getUltimoError()
-                    + "\n\nRevise config.properties y que MySQL este encendido.",
-                    "Error de conexión", JOptionPane.ERROR_MESSAGE);
             return;
         }
         SwingUtilities.invokeLater(() -> new FrmLogin().setVisible(true));

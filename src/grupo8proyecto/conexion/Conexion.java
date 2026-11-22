@@ -4,10 +4,6 @@
  */
 package grupo8proyecto.conexion;
 
-/**
- *
- * @author Dereck Sanchez
- */
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -17,66 +13,96 @@ import java.sql.SQLException;
 import java.util.Properties;
 
 /**
- * Clase reutilizable para conectarse a MySQL mediante JDBC. Las credenciales se
- * leen de config.properties (cada integrante usa las suyas).
+ *
+ * @author Dereck Sanchez
  */
+
+
 public class Conexion {
 
-    private static final String RUTA_CLASSPATH = "/OtherSources/config.properties";
-    private static final String RUTA_ARCHIVO = "src/OtherSources/config.properties";
+    private static final String RUTA_CLASSPATH =
+            "/OtherSources/config.properties";
 
-    private static String ultimoError = "";
+    private static final String RUTA_ARCHIVO =
+            "src/OtherSources/config.properties";
 
-    private static Properties cargarConfiguracion() throws IOException {
-        Properties p = new Properties();
-        try (InputStream in = Conexion.class.getResourceAsStream(RUTA_CLASSPATH)) {
-            if (in != null) {
-                p.load(in);
-                return p;
-            }
-        }
-        // Plan B: leer directamente el archivo desde la carpeta del proyecto
-        try (FileInputStream in = new FileInputStream(RUTA_ARCHIVO)) {
-            p.load(in);
-        }
-        return p;
+    private Conexion() {
+        // Evita instanciar esta clase.
     }
 
-    /**
-     * Devuelve una conexion abierta, o null si falla (ver getUltimoError()).
-     */
-    public static Connection conectar() {
+    private static Properties cargarConfiguracion()
+            throws IOException {
+
+        Properties propiedades = new Properties();
+
+        // Primera opción: cargar desde el classpath.
+        InputStream recurso =
+                Conexion.class.getResourceAsStream(RUTA_CLASSPATH);
+
+        if (recurso != null) {
+            try (InputStream in = recurso) {
+                propiedades.load(in);
+            }
+            return propiedades;
+        }
+
+        // Segunda opción: cargar desde la carpeta del proyecto.
+        try (FileInputStream in =
+                new FileInputStream(RUTA_ARCHIVO)) {
+
+            propiedades.load(in);
+        }
+
+        return propiedades;
+    }
+
+    public static Connection conectar() throws SQLException {
+
         try {
-            Properties p = cargarConfiguracion();
-            String url = p.getProperty("db.url");
-            String user = p.getProperty("db.user");
-            String pass = p.getProperty("db.password", "");
-            if (url == null || user == null) {
-                ultimoError = "Faltan db.url o db.user en config.properties";
-                return null;
+            Properties propiedades = cargarConfiguracion();
+
+            String url = propiedades.getProperty("db.url");
+            String usuario = propiedades.getProperty("db.user");
+            String password =
+                    propiedades.getProperty("db.password", "");
+
+            // Validar configuración.
+            if (url == null || url.trim().isEmpty()
+                    || usuario == null || usuario.trim().isEmpty()) {
+
+                throw new SQLException(
+                        "Faltan db.url o db.user en config.properties."
+                );
             }
-            return DriverManager.getConnection(url, user, pass);
+
+            // Crear una conexión independiente.
+            return DriverManager.getConnection(
+                    url.trim(),
+                    usuario.trim(),
+                    password
+            );
+
         } catch (IOException e) {
-            ultimoError = "No se pudo leer config.properties: " + e.getMessage();
-        } catch (SQLException e) {
-            ultimoError = "No se pudo conectar a MySQL: " + e.getMessage();
+
+            throw new SQLException(
+                    "No se pudo leer el archivo config.properties.",
+                    e
+            );
         }
-        System.out.println(ultimoError);
-        return null;
     }
 
-    public static String getUltimoError() {
-        return ultimoError;
-    }
-
-    /**
-     * Prueba rapida: abre y cierra una conexion.
-     */
     public static boolean probarConexion() {
+
         try (Connection con = conectar()) {
-            return con != null;
+
+            return con != null && !con.isClosed();
+
         } catch (SQLException e) {
-            ultimoError = e.getMessage();
+
+            System.err.println(
+                    "Error de conexión: " + e.getMessage()
+            );
+
             return false;
         }
     }

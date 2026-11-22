@@ -8,46 +8,42 @@ package grupo8proyecto.modelo;
  *
  * @author daniel
  */
-public class Usuario {
-    
-    private int id;
-    private String password;
-    private String usuario;
 
-    public Usuario(int id, String password, String usuario) {
+public class Usuario {
+
+    private int id;
+    private String nombreCompleto;
+    private String correo;
+    private String password;
+    private String rol;
+
+    public Usuario(int id, String nombreCompleto,
+                   String correo, String password, String rol) {
+
         this.id = id;
+        this.nombreCompleto = nombreCompleto;
+        this.correo = correo;
         this.password = password;
-        this.usuario = usuario;
+        this.rol = rol;
     }
 
-    
     public int getId() {
         return id;
     }
 
-    public void setId(int id) {
-        this.id = id;
+    public String getNombreCompleto() {
+        return nombreCompleto;
+    }
+
+    public String getCorreo() {
+        return correo;
     }
 
     public String getPassword() {
         return password;
     }
 
-    public void setClave(String password) {
-        this.password = password;
+    public String getRol() {
+        return rol;
     }
-
-    public String getUsuario() {
-        return usuario;
-    }
-
-    public void setUsuario(String usuario) {
-        this.usuario = usuario;
-    }
-
-    
-    
-    
-    
-    
 }
