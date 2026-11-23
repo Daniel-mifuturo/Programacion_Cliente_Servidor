@@ -2,7 +2,6 @@ package grupo8proyecto.dao;
 
 import grupo8proyecto.conexion.Conexion;
 import grupo8proyecto.modelo.Cita;
-import grupo8proyecto.formularios.FrmCitas;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
