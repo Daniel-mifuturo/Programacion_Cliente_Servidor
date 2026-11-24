@@ -85,13 +85,12 @@ public class FrmMenuPrincipal extends javax.swing.JFrame {
      */
     private void configurarPermisos() {
 
-        boolean administrador = usuarioActual != null
-                && usuarioActual.getRol() != null
-                && usuarioActual.getRol().equalsIgnoreCase("ADMIN");
+    boolean administrador = usuarioActual != null
+            && usuarioActual.esAdministrador();
 
-        btnUsuarios.setEnabled(administrador);
-        btnBitacora.setEnabled(administrador);
-    }
+    btnUsuarios.setEnabled(administrador);
+    btnBitacora.setEnabled(administrador);
+}
 
     /**
      * This method is called from within the constructor to initialize the form.
@@ -266,9 +265,7 @@ public class FrmMenuPrincipal extends javax.swing.JFrame {
      */
     private void btnUsuariosActionPerformed(java.awt.event.ActionEvent evt) {
 
-        if (usuarioActual == null
-                || usuarioActual.getRol() == null
-                || !usuarioActual.getRol().equalsIgnoreCase("ADMIN")) {
+        if (usuarioActual == null || !usuarioActual.esAdministrador()) {
 
             JOptionPane.showMessageDialog(
                     this,
@@ -280,12 +277,11 @@ public class FrmMenuPrincipal extends javax.swing.JFrame {
             return;
         }
 
-        JOptionPane.showMessageDialog(
-                this,
-                "El módulo de usuarios estará disponible próximamente.",
-                "Usuarios",
-                JOptionPane.INFORMATION_MESSAGE
-        );
+        FrmAdministracionUsuarios formularioUsuarios
+                = new FrmAdministracionUsuarios(usuarioActual);
+
+        formularioUsuarios.setLocationRelativeTo(this);
+        formularioUsuarios.setVisible(true);
     }
 
     /**
@@ -293,27 +289,24 @@ public class FrmMenuPrincipal extends javax.swing.JFrame {
      */
     private void btnBitacoraActionPerformed(java.awt.event.ActionEvent evt) {
 
-        if (usuarioActual == null
-                || usuarioActual.getRol() == null
-                || !usuarioActual.getRol().equalsIgnoreCase("ADMIN")) {
-
-            JOptionPane.showMessageDialog(
-                    this,
-                    "No tiene permisos para acceder a este módulo.",
-                    "Acceso denegado",
-                    JOptionPane.WARNING_MESSAGE
-            );
-
-            return;
-        }
+    if (usuarioActual == null || !usuarioActual.esAdministrador()) {
 
         JOptionPane.showMessageDialog(
                 this,
-                "El módulo de bitácora estará disponible próximamente.",
-                "Bitácora",
-                JOptionPane.INFORMATION_MESSAGE
+                "No tiene permisos para acceder a este módulo.",
+                "Acceso denegado",
+                JOptionPane.WARNING_MESSAGE
         );
+
+        return;
     }
+
+    FrmBitacora formularioBitacora =
+            new FrmBitacora(usuarioActual);
+
+    formularioBitacora.setLocationRelativeTo(this);
+    formularioBitacora.setVisible(true);
+}
 
     /**
      * @param args the command line arguments

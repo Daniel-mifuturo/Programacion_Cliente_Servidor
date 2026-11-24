@@ -3,10 +3,15 @@
  * Click nbfs://nbhost/SystemFileSystem/Templates/GUIForms/JFrame.java to edit this template
  */
 package grupo8proyecto.formularios;
-import grupo8proyecto.modelo.Usuario;
+import grupo8proyecto.dao.BitacoraAccesoDAO;
+import grupo8proyecto.dao.ErroresBD;
 import grupo8proyecto.dao.UsuarioDAO;
-import grupo8proyecto.dao.UsuarioDAOImpl;
-import grupo8proyecto.dao.UsuarioDAOInterf;
+import grupo8proyecto.excepciones.UsuarioInactivoException;
+import grupo8proyecto.modelo.BitacoraAcceso;
+import grupo8proyecto.modelo.Usuario;
+import grupo8proyecto.seguridad.Sesion;
+import grupo8proyecto.seguridad.Validaciones;
+import java.sql.SQLException;
 import javax.swing.JOptionPane;
 
 /**
@@ -160,52 +165,139 @@ public class FrmLogin extends javax.swing.JFrame {
             }
     }//GEN-LAST:event_jButton2ActionPerformed
 
-    private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
-        String correo = jTextField1.getText().trim();
+    private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {
+    iniciarSesion();
+}
 
-        String password = new String(jPasswordField1.getPassword());
+/**
+ * Valida las credenciales, registra el intento de acceso
+ * y abre el menú principal cuando la autenticación es correcta.
+ */
+private void iniciarSesion() {
 
-        if (correo.isEmpty() || password.isEmpty()) {
+    String correo = jTextField1.getText().trim();
+    String password = new String(jPasswordField1.getPassword());
+
+    // 1. Validar campos obligatorios
+    if (correo.isEmpty() || password.isEmpty()) {
 
         JOptionPane.showMessageDialog(
-            this,
-            "Debe ingresar el correo y la contraseña.",
-            "Campos obligatorios",
-            JOptionPane.WARNING_MESSAGE
+                this,
+                "Debe ingresar el correo y la contraseña.",
+                "Campos obligatorios",
+                JOptionPane.WARNING_MESSAGE
         );
 
         return;
-        }
+    }
+
+    // 2. Validar formato del correo
+    if (!Validaciones.esCorreoValido(correo)) {
+
+        JOptionPane.showMessageDialog(
+                this,
+                "El formato del correo no es válido.",
+                "Correo inválido",
+                JOptionPane.WARNING_MESSAGE
+        );
+
+        jTextField1.requestFocus();
+        return;
+    }
+
+    // 3. Autenticar contra la base de datos
+    Usuario usuario;
+
+    try {
 
         UsuarioDAO dao = new UsuarioDAO();
 
-        Usuario usuario = dao.autenticarUsuario(correo, password);
+        usuario = dao.autenticar(correo, password);
 
-        if (usuario != null) {
+    } catch (UsuarioInactivoException ex) {
 
-        JOptionPane.showMessageDialog(
-            this,
-            "Bienvenido " + usuario.getNombreCompleto()
-        );
-
-        FrmMenuPrincipal menu = new FrmMenuPrincipal(usuario);
-
-        menu.setVisible(true);
-
-        this.dispose();
-
-        } else {
+        registrarIntento(correo, BitacoraAcceso.INACTIVO);
 
         JOptionPane.showMessageDialog(
-            this,
-            "Usuario o contraseña incorrectos",
-            "Error de autenticación",
-            JOptionPane.ERROR_MESSAGE
+                this,
+                ex.getMessage(),
+                "Cuenta desactivada",
+                JOptionPane.WARNING_MESSAGE
         );
+
+        return;
+
+    } catch (SQLException ex) {
+
+        JOptionPane.showMessageDialog(
+                this,
+                ErroresBD.mensaje(ex),
+                "Error de base de datos",
+                JOptionPane.ERROR_MESSAGE
+        );
+
+        return;
     }
 
+    // 4. Credenciales incorrectas
+    if (usuario == null) {
+
+        registrarIntento(correo, BitacoraAcceso.FALLIDO);
+
+        JOptionPane.showMessageDialog(
+                this,
+                "Correo o contraseña incorrectos.",
+                "Acceso denegado",
+                JOptionPane.ERROR_MESSAGE
+        );
+
+        jPasswordField1.setText("");
+        jPasswordField1.requestFocus();
+
+        return;
+    }
+
+    // 5. Autenticación exitosa
+    registrarIntento(correo, BitacoraAcceso.EXITOSO);
+
+    Sesion.iniciar(usuario);
+
+    JOptionPane.showMessageDialog(
+            this,
+            "Bienvenido " + usuario.getNombreCompleto()
+    );
+
+    // 6. Abrir el menú principal existente
+    FrmMenuPrincipal menu = new FrmMenuPrincipal(usuario);
+
+    menu.setVisible(true);
+
+    this.dispose();
+}
+
+/**
+ * Registra los intentos de inicio de sesión.
+ * Si falla la bitácora, no bloquea el acceso al sistema.
+ */
+private void registrarIntento(String correo, String resultado) {
+
+    try {
+
+        BitacoraAccesoDAO bitacoraDAO = new BitacoraAccesoDAO();
+
+        bitacoraDAO.registrar(correo, resultado);
+
+    } catch (SQLException ex) {
+
+        logger.log(
+                java.util.logging.Level.WARNING,
+                "No se pudo registrar el intento en la bitácora",
+                ex
+        );
+    }
+}
+
     
-    }//GEN-LAST:event_jButton1ActionPerformed
 
     private void jButton3ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton3ActionPerformed
         new FrmRegistro().setVisible(true);
@@ -222,7 +314,7 @@ public class FrmLogin extends javax.swing.JFrame {
     }//GEN-LAST:event_jButton4ActionPerformed
 
     private void jPasswordField1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jPasswordField1ActionPerformed
-        // TODO add your handling code here:
+        iniciarSesion();
     }//GEN-LAST:event_jPasswordField1ActionPerformed
 
     /**

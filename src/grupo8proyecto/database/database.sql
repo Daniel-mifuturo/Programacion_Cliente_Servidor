@@ -1,8 +1,9 @@
 
+
 -- =====================================================
--- Script MySQL - Clinica Odontologica DLM (Grupo 8)
--- Base de datos oficial del proyecto
--- Se puede ejecutar varias veces sin borrar datos.
+-- BASE DE DATOS: CLINICA ODONTOLOGICA DLM
+-- Proyecto Grupo 8 - Programacion Cliente/Servidor
+-- Script de instalacion desde cero
 -- =====================================================
 
 CREATE DATABASE IF NOT EXISTS login_db
@@ -16,71 +17,98 @@ USE login_db;
 -- =====================================================
 
 CREATE TABLE IF NOT EXISTS usuarios (
-    id              INT AUTO_INCREMENT PRIMARY KEY,
+    id INT NOT NULL AUTO_INCREMENT,
     nombre_completo VARCHAR(100) NOT NULL,
-    telefono        VARCHAR(20) NOT NULL,
-    dato_adicional  VARCHAR(100) NULL,
-    correo          VARCHAR(100) NOT NULL,
-    contrasena      VARCHAR(100) NOT NULL,
-    fecha_registro  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_usuarios_correo UNIQUE (correo)
-);
+    telefono VARCHAR(20) NOT NULL,
+    dato_adicional VARCHAR(100) DEFAULT NULL,
+    correo VARCHAR(100) NOT NULL,
+    contrasena VARCHAR(100) NOT NULL,
+    salt VARCHAR(64) DEFAULT NULL,
+    fecha_registro TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+    rol VARCHAR(20) NOT NULL DEFAULT 'USUARIO',
+    activo TINYINT(1) NOT NULL DEFAULT 1,
 
--- Usuario de prueba:
--- Correo: admin@dlm.com
--- Contrasena: 1234
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_usuarios_correo (correo),
 
-INSERT IGNORE INTO usuarios (
-    nombre_completo,
-    telefono,
-    dato_adicional,
-    correo,
-    contrasena
-)
-VALUES (
-    'Administrador',
-    '88888888',
-    'Usuario de prueba',
-    'admin@dlm.com',
-    '1234'
-);
+    CONSTRAINT chk_usuarios_rol
+        CHECK (rol IN ('ADMINISTRADOR', 'USUARIO'))
+
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci;
+
 
 -- =====================================================
 -- TABLA: PACIENTES
 -- =====================================================
 
 CREATE TABLE IF NOT EXISTS pacientes (
-    id_paciente INT AUTO_INCREMENT PRIMARY KEY,
-    identificacion VARCHAR(20) NOT NULL UNIQUE,
+    id_paciente INT NOT NULL AUTO_INCREMENT,
+    identificacion VARCHAR(20) NOT NULL,
     nombre VARCHAR(100) NOT NULL,
     telefono VARCHAR(20) NOT NULL,
     correo VARCHAR(100) NOT NULL,
-    fecha_nacimiento DATE NOT NULL
-) ENGINE=InnoDB;
+    fecha_nacimiento DATE NOT NULL,
+
+    PRIMARY KEY (id_paciente),
+    UNIQUE KEY identificacion (identificacion)
+
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci;
+
 
 -- =====================================================
 -- TABLA: CITAS
 -- =====================================================
 
 CREATE TABLE IF NOT EXISTS citas (
-    id_cita INT AUTO_INCREMENT PRIMARY KEY,
+    id_cita INT NOT NULL AUTO_INCREMENT,
     id_paciente INT NOT NULL,
     fecha DATE NOT NULL,
     hora TIME NOT NULL,
     motivo VARCHAR(255) NOT NULL,
     estado VARCHAR(20) NOT NULL DEFAULT 'Pendiente',
 
+    PRIMARY KEY (id_cita),
+
+    KEY idx_citas_fecha (fecha),
+    KEY idx_citas_paciente (id_paciente),
+
     CONSTRAINT fk_citas_pacientes
         FOREIGN KEY (id_paciente)
-        REFERENCES pacientes(id_paciente)
+        REFERENCES pacientes (id_paciente)
+        ON DELETE RESTRICT
         ON UPDATE CASCADE
-        ON DELETE RESTRICT,
 
-    INDEX idx_citas_fecha (fecha),
-    INDEX idx_citas_paciente (id_paciente)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci;
 
-) ENGINE=InnoDB;
 
 -- =====================================================
--- FIN DEL SCRIPT
+-- TABLA: BITACORA_ACCESOS
 -- =====================================================
+
+CREATE TABLE IF NOT EXISTS bitacora_accesos (
+    id_bitacora INT NOT NULL AUTO_INCREMENT,
+    correo VARCHAR(150) NOT NULL,
+    resultado VARCHAR(20) NOT NULL,
+    fecha_hora DATETIME NOT NULL,
+
+    PRIMARY KEY (id_bitacora),
+
+    KEY idx_bitacora_fecha (fecha_hora),
+    KEY idx_bitacora_correo (correo)
+
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci;
+
+
+-- =====================================================
+-- VERIFICACION DE TABLAS
+-- =====================================================
+
+SHOW TABLES;
