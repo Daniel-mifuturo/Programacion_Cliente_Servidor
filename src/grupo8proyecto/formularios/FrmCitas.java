@@ -10,8 +10,11 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
+import java.awt.Cursor;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 import javax.swing.JOptionPane;
+import javax.swing.SwingWorker;
 import javax.swing.table.DefaultTableModel;
 
 /**
@@ -22,12 +25,16 @@ public class FrmCitas extends javax.swing.JFrame {
 
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(FrmCitas.class.getName());
 
+    private static final String TITULO = "Gestión de citas - Clínica DLM";
+
     private final CitaDAO dao = new CitaDAO();
     private DefaultTableModel modelo;
     private int idSeleccionado = 0; // 0 = ninguna cita seleccionada
+    private SwingWorker<List<Cita>, Void> consultaActual; // consulta en segundo plano en curso
 
     public FrmCitas() {
         initComponents();
+        setTitle(TITULO);
         setLocationRelativeTo(null);
 
         modelo = new DefaultTableModel(
@@ -55,11 +62,72 @@ public class FrmCitas extends javax.swing.JFrame {
     }
 
     private void cargarTodas() {
-        try {
-            mostrarEnTabla(dao.listar());
-        } catch (SQLException ex) {
-            mostrarError("No se pudieron cargar las citas.", ex);
+        consultarEnSegundoPlano("Cargando citas...", dao::listar,
+                "No se pudieron cargar las citas.");
+    }
+
+    /** Operacion de consulta que se ejecuta en el hilo de fondo. */
+    @FunctionalInterface
+    private interface ConsultaCitas {
+        List<Cita> ejecutar() throws SQLException;
+    }
+
+    /**
+     * Concurrencia con SwingWorker (Integrante 4).
+     * La consulta a MySQL corre en un hilo aparte (doInBackground), con su
+     * propia conexion abierta por el DAO, para que la ventana no se congele.
+     * Mientras tanto se muestra el cursor de espera y "Cargando..." en el titulo.
+     * La tabla solo se actualiza en done(), que corre en el hilo de Swing.
+     */
+    private void consultarEnSegundoPlano(String mensaje, ConsultaCitas consulta,
+            String mensajeError) {
+
+        if (consultaActual != null && !consultaActual.isDone()) {
+            consultaActual.cancel(true); // gana la consulta mas reciente
         }
+
+        setTitle(TITULO + " - " + mensaje);
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        btnBuscar.setEnabled(false);
+        btnFiltrar.setEnabled(false);
+        btnMostrarTodas.setEnabled(false);
+
+        SwingWorker<List<Cita>, Void> worker = new SwingWorker<>() {
+            @Override
+            protected List<Cita> doInBackground() throws SQLException {
+                return consulta.ejecutar();
+            }
+
+            @Override
+            protected void done() {
+                if (isCancelled()) {
+                    return;
+                }
+                setTitle(TITULO);
+                setCursor(Cursor.getDefaultCursor());
+                btnBuscar.setEnabled(true);
+                btnFiltrar.setEnabled(true);
+                btnMostrarTodas.setEnabled(true);
+                try {
+                    List<Cita> lista = get();
+                    mostrarEnTabla(lista);
+                    setTitle(TITULO + " - " + lista.size() + " cita(s)");
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException ex) {
+                    Throwable causa = ex.getCause();
+                    if (causa instanceof SQLException) {
+                        mostrarError(mensajeError, (SQLException) causa);
+                    } else {
+                        JOptionPane.showMessageDialog(FrmCitas.this,
+                                mensajeError + "\nDetalle: " + causa.getMessage(),
+                                "Error", JOptionPane.ERROR_MESSAGE);
+                    }
+                }
+            }
+        };
+        consultaActual = worker;
+        worker.execute();
     }
 
     private void limpiarFormulario() {
@@ -472,23 +540,23 @@ public class FrmCitas extends javax.swing.JFrame {
         if (texto.isEmpty()) {
             cargarTodas();
         } else {
-            try {
-                mostrarEnTabla(dao.buscarPorPaciente(texto));
-            } catch (SQLException ex) {
-                mostrarError("No se pudo hacer la búsqueda.", ex);
-            }
+            consultarEnSegundoPlano("Buscando citas...",
+                    () -> dao.buscarPorPaciente(texto),
+                    "No se pudo hacer la búsqueda.");
         }
     }//GEN-LAST:event_btnBuscarActionPerformed
 
     private void btnFiltrarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnFiltrarActionPerformed
+        LocalDate fecha;
         try {
-            LocalDate fecha = LocalDate.parse(txtFiltroFecha.getText().trim());
-            mostrarEnTabla(dao.filtrarPorFecha(fecha));
+            fecha = LocalDate.parse(txtFiltroFecha.getText().trim());
         } catch (DateTimeParseException ex) {
             mostrarAviso("Escriba la fecha con el formato aaaa-mm-dd, por ejemplo 2026-11-27.");
-        } catch (SQLException ex) {
-            mostrarError("No se pudo filtrar por fecha.", ex);
+            return;
         }
+        consultarEnSegundoPlano("Filtrando citas...",
+                () -> dao.filtrarPorFecha(fecha),
+                "No se pudo filtrar por fecha.");
     }//GEN-LAST:event_btnFiltrarActionPerformed
 
     private void btnMostrarTodasActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnMostrarTodasActionPerformed
