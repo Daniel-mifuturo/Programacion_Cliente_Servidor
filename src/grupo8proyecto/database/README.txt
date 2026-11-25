@@ -1,76 +1,73 @@
-
 SISTEMA CLINICA ODONTOLOGICA DLM
-Proyecto Grupo 8 - Programacion Cliente/Servidor
+Proyecto Grupo 8 - Programacion Cliente/Servidor - Avance 2
 
 REQUISITOS
 - Java JDK 21 o superior.
-- MySQL Server.
+- MySQL Server 8.0.16 o superior.
 - MySQL Workbench.
 - NetBeans.
+- MySQL Connector/J: YA viene incluido en la carpeta lib/ del proyecto,
+  no hay que descargarlo ni configurarlo.
+
+ARCHIVOS
+- clinica_dlm.sql ............... Instalacion COMPLETA desde cero
+                                  (tablas, llaves, restricciones y datos
+                                  de prueba).
+- modulo3_usuarios_bitacora.sql . Solo para actualizar una base vieja del
+                                  avance 1 sin borrar sus datos.
+- docs/Modelo_Datos_3FN.md ...... Diagrama entidad-relacion, justificacion
+                                  de 3FN, CSV, SwingWorker y pruebas.
 
 INSTALACION DESDE CERO
 
-1. Abrir MySQL Workbench.
-2. Conectarse al servidor MySQL local.
-3. Abrir el archivo database.sql.
-4. Ejecutar el script completo.
-5. Verificar que se haya creado la base de datos login_db
-   y las tablas:
-   - usuarios
-   - pacientes
-   - citas
-   - bitacora_accesos
+1. Abrir MySQL Workbench y conectarse al servidor MySQL local.
+2. Abrir el archivo clinica_dlm.sql.
+3. Ejecutar el script completo (rayo de "Execute").
+4. Al final el script muestra las tablas creadas y la cantidad de
+   registros:
+     usuarios          10
+     pacientes         14
+     citas             17
+     bitacora_accesos  12
 
-ACTUALIZACION DE UNA BASE DE DATOS EXISTENTE
-
-Si ya se dispone de una base de datos anterior del proyecto,
-ejecutar modulo3_usuarios_bitacora.sql para agregar los
-campos y estructuras del modulo 3.
-
-No ejecutar la instalacion desde cero sobre una base que
-contenga informacion que se desea conservar sin antes
-realizar un respaldo.
+ATENCION: clinica_dlm.sql BORRA y vuelve a crear las tablas de login_db.
+Si se tiene informacion que se quiere conservar, hacer un respaldo antes.
 
 CONFIGURACION DE CONEXION
 
-Configurar las credenciales locales de MySQL en el archivo
-de configuracion utilizado por la aplicacion.
-
-Ejemplo:
+Cada integrante pone SUS credenciales locales de MySQL en
+src/OtherSources/config.properties:
 
 db.url=jdbc:mysql://localhost:3306/login_db
 db.user=TU_USUARIO
 db.password=TU_CLAVE
 
-USUARIOS
+No subir a GitHub las credenciales personales.
 
-El script de instalacion no crea usuarios de prueba.
-El primer administrador debe configurarse mediante el
-procedimiento de administracion definido para el proyecto.
+USUARIOS DE PRUEBA (creados por clinica_dlm.sql)
 
-IMPORTANTE
+  Correo                          Contrasena    Rol
+  admin@clinicadlm.com            Admin123*     ADMINISTRADOR
+  mariana.solis@clinicadlm.com    Admin123*     ADMINISTRADOR
+  recepcion@clinicadlm.com        Usuario123*   USUARIO
+  kevin.arias@clinicadlm.com      Usuario123*   USUARIO
+  inactivo@clinicadlm.com         Usuario123*   USUARIO (inactivo)
 
-No compartir contraseñas reales ni credenciales personales
-en el repositorio de GitHub.
+Las contrasenas se guardan con SHA-256 + salt (igual que HashUtil).
+Son solo para la demostracion.
 
-CREACION DEL PRIMER ADMINISTRADOR
-
-1. Ejecutar database.sql en MySQL Workbench.
-2. Abrir la aplicacion.
-3. Registrar el primer usuario desde FrmRegistro.
-4. Abrir MySQL Workbench con una cuenta autorizada.
-5. Ejecutar la siguiente consulta, sustituyendo el correo:
+Los usuarios que se registran desde FrmRegistro quedan con rol USUARIO.
+Para convertir uno en administrador, un administrador puede hacerlo
+desde Administracion de usuarios, o con MySQL:
 
 USE login_db;
+UPDATE usuarios SET rol = 'ADMINISTRADOR' WHERE correo = 'TU_CORREO_AQUI';
 
-UPDATE usuarios
-SET rol = 'ADMINISTRADOR'
-WHERE correo = 'TU_CORREO_AQUI'
-  AND rol = 'USUARIO';
+ESCENARIOS PARA EL VIDEO
 
-6. Verificar que el usuario tenga el rol ADMINISTRADOR.
-7. Cerrar sesion e iniciar nuevamente para cargar los permisos.
-
-Los usuarios registrados posteriormente tendran el rol USUARIO.
-La asignacion inicial de administrador debe realizarla una
-persona autorizada con acceso a la base de datos.
+- Eliminar un registro relacionado: intentar eliminar a "Ana Maria Rojas
+  Vargas" (101110111), que tiene citas -> el sistema lo impide.
+- Transaccion fallida y rollback: en "Nuevo paciente con cita" usar la
+  fecha 2026-12-01 a las 08:00 (horario ya ocupado) -> rollback.
+- Transaccion exitosa: el mismo formulario con un horario libre.
+- Exportacion CSV: ventana Pacientes -> boton "Exportar CSV".

@@ -6,10 +6,13 @@ package grupo8proyecto.formularios;
 
 import grupo8proyecto.dao.PacienteDAO;
 import grupo8proyecto.modelo.Paciente;
+import grupo8proyecto.utilidades.ExportadorCSV;
 
 import java.awt.BorderLayout;
+import java.awt.Cursor;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
+import java.io.File;
 import java.sql.SQLException;
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
@@ -18,6 +21,7 @@ import java.util.List;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -27,6 +31,7 @@ import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.SwingWorker;
 import java.util.concurrent.ExecutionException;
@@ -58,6 +63,14 @@ public class FrmPaciente extends javax.swing.JFrame {
     private JButton btnModificar;
     private JButton btnEliminar;
     private JButton btnLimpiar;
+    private JButton btnExportar;
+
+    // Barra de estado: informa al usuario cuando hay una tarea en segundo plano.
+    private JLabel lblEstado;
+
+    // Busqueda en curso; si el usuario sigue escribiendo se cancela la anterior
+    // para que un resultado viejo no sobrescriba la tabla.
+    private SwingWorker<List<Paciente>, Void> busquedaActual;
 
     private int idPacienteSeleccionado = -1;
 
@@ -115,11 +128,13 @@ public class FrmPaciente extends javax.swing.JFrame {
         btnModificar = new JButton("Modificar");
         btnEliminar = new JButton("Eliminar");
         btnLimpiar = new JButton("Limpiar");
+        btnExportar = new JButton("Exportar CSV");
 
         panelBotones.add(btnGuardar);
         panelBotones.add(btnModificar);
         panelBotones.add(btnEliminar);
         panelBotones.add(btnLimpiar);
+        panelBotones.add(btnExportar);
 
         JPanel panelSuperior = new JPanel(new BorderLayout(5, 5));
         panelSuperior.add(panelFormulario, BorderLayout.CENTER);
@@ -166,6 +181,10 @@ public class FrmPaciente extends javax.swing.JFrame {
 
         getContentPane().add(panelPrincipal, BorderLayout.CENTER);
 
+        lblEstado = new JLabel("Listo.");
+        lblEstado.setBorder(BorderFactory.createEmptyBorder(0, 15, 8, 15));
+        getContentPane().add(lblEstado, BorderLayout.SOUTH);
+
         pack();
         setSize(950, 650);
         setLocationRelativeTo(null);
@@ -188,6 +207,8 @@ public class FrmPaciente extends javax.swing.JFrame {
         btnEliminar.addActionListener(e -> eliminarPaciente());
 
         btnLimpiar.addActionListener(e -> limpiarFormulario());
+
+        btnExportar.addActionListener(e -> exportarPacientesCSV());
 
         tblPacientes.getSelectionModel().addListSelectionListener(e -> {
 
@@ -220,6 +241,8 @@ public class FrmPaciente extends javax.swing.JFrame {
     btnGuardar.setEnabled(false);
     btnModificar.setEnabled(false);
     btnEliminar.setEnabled(false);
+    btnExportar.setEnabled(false);
+    mostrarTrabajando("Cargando pacientes desde la base de datos...");
 
     SwingWorker<List<Paciente>, Void> worker =
             new SwingWorker<>() {
@@ -227,6 +250,7 @@ public class FrmPaciente extends javax.swing.JFrame {
         @Override
         protected List<Paciente> doInBackground() throws Exception {
 
+            // Se ejecuta en un hilo aparte; el DAO abre su propia conexion.
             return pacienteDAO.listarTodos();
         }
 
@@ -238,6 +262,7 @@ public class FrmPaciente extends javax.swing.JFrame {
                 List<Paciente> pacientes = get();
 
                 mostrarPacientes(pacientes);
+                mostrarListo(pacientes.size() + " paciente(s) cargado(s).");
 
             } catch (InterruptedException e) {
 
@@ -249,6 +274,8 @@ public class FrmPaciente extends javax.swing.JFrame {
                 );
 
             } catch (ExecutionException e) {
+
+                mostrarListo("No se pudieron cargar los pacientes.");
 
                 JOptionPane.showMessageDialog(
                         FrmPaciente.this,
@@ -263,6 +290,7 @@ public class FrmPaciente extends javax.swing.JFrame {
                 btnGuardar.setEnabled(true);
                 btnModificar.setEnabled(true);
                 btnEliminar.setEnabled(true);
+                btnExportar.setEnabled(true);
             }
         }
     };
@@ -291,6 +319,13 @@ public class FrmPaciente extends javax.swing.JFrame {
 
         String criterio = txtBuscar.getText().trim();
 
+        // Si todavia corre una busqueda anterior, se cancela.
+        if (busquedaActual != null && !busquedaActual.isDone()) {
+            busquedaActual.cancel(true);
+        }
+
+        mostrarTrabajando("Buscando pacientes...");
+
         SwingWorker<List<Paciente>, Void> worker =
             new SwingWorker<>() {
 
@@ -307,15 +342,23 @@ public class FrmPaciente extends javax.swing.JFrame {
         @Override
         protected void done() {
 
+            if (isCancelled()) {
+                return; // Una busqueda mas reciente se encarga de la tabla.
+            }
+
             try {
 
-                mostrarPacientes(get());
+                List<Paciente> resultado = get();
+                mostrarPacientes(resultado);
+                mostrarListo(resultado.size() + " paciente(s) encontrado(s).");
 
             } catch (InterruptedException e) {
 
                 Thread.currentThread().interrupt();
 
             } catch (ExecutionException e) {
+
+                mostrarListo("Error en la busqueda.");
 
                 JOptionPane.showMessageDialog(
                         FrmPaciente.this,
@@ -328,7 +371,113 @@ public class FrmPaciente extends javax.swing.JFrame {
             }
         };
 
+    busquedaActual = worker;
     worker.execute();
+    }
+
+
+    /**
+     * Exportacion CSV (Integrante 4).
+     * 1. Abre el JFileChooser para elegir donde guardar.
+     * 2. En segundo plano (SwingWorker) consulta los pacientes y genera el CSV.
+     * 3. Al terminar informa el resultado con JOptionPane.
+     */
+    private void exportarPacientesCSV() {
+
+        JFileChooser selector = new JFileChooser();
+        selector.setDialogTitle("Guardar listado de pacientes");
+        selector.setFileFilter(
+                new FileNameExtensionFilter("Archivo CSV (*.csv)", "csv"));
+        selector.setSelectedFile(new File("pacientes.csv"));
+
+        if (selector.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return; // El usuario cancelo.
+        }
+
+        File archivo = ExportadorCSV.asegurarExtension(selector.getSelectedFile());
+
+        if (archivo.exists()) {
+            int respuesta = JOptionPane.showConfirmDialog(
+                    this,
+                    "El archivo " + archivo.getName()
+                    + " ya existe. ¿Desea reemplazarlo?",
+                    "Confirmar",
+                    JOptionPane.YES_NO_OPTION);
+
+            if (respuesta != JOptionPane.YES_OPTION) {
+                return;
+            }
+        }
+
+        establecerBotones(false);
+        mostrarTrabajando("Exportando pacientes a " + archivo.getName() + "...");
+
+        SwingWorker<Integer, Void> worker = new SwingWorker<>() {
+
+            @Override
+            protected Integer doInBackground() throws Exception {
+
+                // Hilo de fondo: consulta (con su propia conexion) y escribe el archivo.
+                List<Paciente> pacientes = pacienteDAO.listarTodos();
+                return ExportadorCSV.exportarPacientes(archivo, pacientes);
+            }
+
+            @Override
+            protected void done() {
+
+                try {
+
+                    int cantidad = get();
+                    mostrarListo("Exportacion terminada: " + cantidad
+                            + " paciente(s).");
+
+                    JOptionPane.showMessageDialog(
+                            FrmPaciente.this,
+                            "Se exportaron " + cantidad + " paciente(s) a:\n"
+                            + archivo.getAbsolutePath(),
+                            "Exportacion CSV",
+                            JOptionPane.INFORMATION_MESSAGE);
+
+                } catch (InterruptedException e) {
+
+                    Thread.currentThread().interrupt();
+
+                } catch (ExecutionException e) {
+
+                    mostrarListo("No se pudo exportar.");
+
+                    Throwable causa = e.getCause();
+                    String tipo = causa instanceof SQLException
+                            ? "No se pudieron consultar los pacientes"
+                            : "No se pudo escribir el archivo";
+
+                    JOptionPane.showMessageDialog(
+                            FrmPaciente.this,
+                            tipo + ":\n" + causa.getMessage(),
+                            "Error al exportar",
+                            JOptionPane.ERROR_MESSAGE);
+
+                } finally {
+
+                    establecerBotones(true);
+                }
+            }
+        };
+
+        worker.execute();
+    }
+
+
+    /** Muestra en la barra de estado que hay una tarea en curso. */
+    private void mostrarTrabajando(String mensaje) {
+        lblEstado.setText(mensaje);
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+    }
+
+    /** Vuelve la ventana a su estado normal. */
+    private void mostrarListo(String mensaje) {
+        lblEstado.setText(mensaje);
+        setCursor(Cursor.getDefaultCursor());
     }
 
 
@@ -687,6 +836,7 @@ public class FrmPaciente extends javax.swing.JFrame {
     btnModificar.setEnabled(habilitados);
     btnEliminar.setEnabled(habilitados);
     btnLimpiar.setEnabled(habilitados);
+    btnExportar.setEnabled(habilitados);
     }
 
 
