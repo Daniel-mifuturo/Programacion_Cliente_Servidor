@@ -49,6 +49,9 @@ public class FrmRecuperarContrasena extends JFrame {
         panel.add(txtCorreo);
         panel.add(btnVerificar);
         panel.add(new JLabel("Nueva contraseña:"));
+        JLabel lblFormato = new JLabel("Mínimo 8 caracteres, al menos un número y un símbolo.");
+        lblFormato.setForeground(new java.awt.Color(40, 110, 125));
+        panel.add(lblFormato);
         panel.add(txtNueva);
         panel.add(new JLabel("Confirmar contraseña:"));
         panel.add(txtConfirmar);
@@ -56,6 +59,9 @@ public class FrmRecuperarContrasena extends JFrame {
         panel.add(btnVolver);
 
         add(panel);
+        grupo8proyecto.utilidades.EstiloBotones.aplicarRecursivo(panel);
+        setSize(460, 390);
+        setLocationRelativeTo(ventanaLogin);
 
         habilitarCambio(false);
 
@@ -146,13 +152,18 @@ public class FrmRecuperarContrasena extends JFrame {
         String nueva = new String(txtNueva.getPassword());
         String confirmar = new String(txtConfirmar.getPassword());
 
-        if (nueva.length() < 4) {
-            JOptionPane.showMessageDialog(
-                    this,
-                    "La contraseña debe tener al menos 4 caracteres.",
-                    "Contraseña corta",
-                    JOptionPane.WARNING_MESSAGE
-            );
+        if (nueva == null || nueva.trim().isEmpty() || confirmar == null || confirmar.trim().isEmpty()) {
+            JOptionPane.showMessageDialog(this,
+                    "Error! Contraseña no válida.",
+                    "Contraseña requerida", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        if (nueva.length() < 8 || !nueva.matches("(?s).*\\d.*")
+                || !nueva.matches("(?s).*[^\\p{Alnum}\\s].*")) {
+            JOptionPane.showMessageDialog(this,
+                    "La contraseña debe tener al menos 8 caracteres, incluir un número y un símbolo (por ejemplo: !, @, #, $).",
+                    "Formato de contraseña inválido", JOptionPane.WARNING_MESSAGE);
             return;
         }
 

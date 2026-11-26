@@ -6,6 +6,9 @@ package grupo8proyecto.formularios;
 
 import grupo8proyecto.dao.CitaDAO;
 import grupo8proyecto.modelo.Cita;
+import grupo8proyecto.modelo.Usuario;
+import grupo8proyecto.utilidades.TransferenciaDAT;
+import grupo8proyecto.utilidades.TransferenciaCSV;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -14,6 +17,12 @@ import java.awt.Cursor;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import javax.swing.JOptionPane;
+import javax.swing.JMenuBar;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
+import javax.swing.JFileChooser;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import java.io.File;
 import javax.swing.SwingWorker;
 import javax.swing.table.DefaultTableModel;
 
@@ -31,18 +40,81 @@ public class FrmCitas extends javax.swing.JFrame {
     private DefaultTableModel modelo;
     private int idSeleccionado = 0; // 0 = ninguna cita seleccionada
     private SwingWorker<List<Cita>, Void> consultaActual; // consulta en segundo plano en curso
+    private Usuario usuarioActual;
 
-    public FrmCitas() {
+    public FrmCitas() { this(null); }
+
+    public FrmCitas(Usuario usuario) {
+        this.usuarioActual = usuario;
         initComponents();
+        grupo8proyecto.utilidades.EstiloBotones.aplicar(this);
+        aplicarEstilo();
         setTitle(TITULO);
         setLocationRelativeTo(null);
 
         modelo = new DefaultTableModel(
                 new Object[]{"ID", "Identificación", "Paciente", "Fecha", "Hora", "Motivo", "Estado"}, 0);
         tblCitas.setModel(modelo);
-        tblCitas.setDefaultEditor(Object.class, null); // para que no se puedan editar las celdas
+        tblCitas.setDefaultEditor(Object.class, null);
 
+        configurarMenuDAT();
         cargarTodas();
+    }
+
+
+
+    private void aplicarEstilo() {
+        // Se conserva el estilo Swing predeterminado para mantener
+        // consistencia visual con FrmPaciente y el resto del sistema.
+        setSize(1000, 680);
+        setMinimumSize(new java.awt.Dimension(900, 600));
+        tblCitas.setRowHeight(24);
+    }
+
+    private void configurarMenuDAT() {
+        JMenuBar barra = new JMenuBar();
+        JMenu archivo = new JMenu("Archivo");
+        JMenu datos = new JMenu("Importar / Exportar");
+        JMenuItem expCsv = new JMenuItem("Exportar citas CSV...");
+        JMenuItem impCsv = new JMenuItem("Importar citas CSV...");
+        JMenuItem expDat = new JMenuItem("Exportar citas DAT...");
+        JMenuItem impDat = new JMenuItem("Importar citas DAT...");
+        JMenuItem salir = new JMenuItem("Salir");
+        expCsv.addActionListener(e -> exportarCitas("CSV"));
+        impCsv.addActionListener(e -> importarCitas("CSV"));
+        expDat.addActionListener(e -> exportarCitas("DAT"));
+        impDat.addActionListener(e -> importarCitas("DAT"));
+        salir.addActionListener(e -> dispose());
+        datos.add(expCsv); datos.add(impCsv); datos.addSeparator(); datos.add(expDat); datos.add(impDat);
+        archivo.add(datos); archivo.addSeparator(); archivo.add(salir); barra.add(archivo); setJMenuBar(barra);
+        boolean administrador = usuarioActual != null && usuarioActual.esAdministrador();
+        datos.setEnabled(administrador);
+        expCsv.setEnabled(administrador); impCsv.setEnabled(administrador);
+        expDat.setEnabled(administrador); impDat.setEnabled(administrador);
+    }
+
+    private boolean validarPermisoTransferencia() {
+        if (usuarioActual != null && usuarioActual.esAdministrador()) return true;
+        JOptionPane.showMessageDialog(this, "La importación y exportación de citas es exclusiva del administrador.",
+                "Acceso denegado", JOptionPane.WARNING_MESSAGE);
+        return false;
+    }
+    private File seleccionarArchivo(String titulo,String ext,boolean guardar){
+        JFileChooser chooser=new JFileChooser();chooser.setDialogTitle(titulo);chooser.setFileFilter(new FileNameExtensionFilter("Archivo "+ext.toUpperCase()+" (*."+ext+")",ext));
+        int r=guardar?chooser.showSaveDialog(this):chooser.showOpenDialog(this);if(r!=JFileChooser.APPROVE_OPTION)return null;File f=chooser.getSelectedFile();
+        if(guardar&&!f.getName().toLowerCase().endsWith("."+ext))f=new File(f.getParentFile(),f.getName()+"."+ext);return f;
+    }
+    private void exportarCitas(String formato){
+        if (!validarPermisoTransferencia()) return;
+        File f=seleccionarArchivo("Guardar citas "+formato,formato.toLowerCase(),true);if(f==null)return;
+        SwingWorker<Integer,Void>w=new SwingWorker<>(){protected Integer doInBackground()throws Exception{List<Cita> list=dao.listar();if(formato.equals("CSV"))return TransferenciaCSV.exportarCitas(f,list);TransferenciaDAT.exportarCitas(f,list);return list.size();}
+        protected void done(){try{JOptionPane.showMessageDialog(FrmCitas.this,get()+" cita(s) exportada(s).");}catch(Exception ex){JOptionPane.showMessageDialog(FrmCitas.this,ex.getMessage(),"Error",JOptionPane.ERROR_MESSAGE);}}};w.execute();
+    }
+    private void importarCitas(String formato){
+        if (!validarPermisoTransferencia()) return;
+        File f=seleccionarArchivo("Seleccionar citas "+formato,formato.toLowerCase(),false);if(f==null)return;
+        SwingWorker<Integer,Void>w=new SwingWorker<>(){protected Integer doInBackground()throws Exception{return formato.equals("CSV")?TransferenciaCSV.importarCitas(f,dao):TransferenciaDAT.importarCitas(f,dao);}
+        protected void done(){try{JOptionPane.showMessageDialog(FrmCitas.this,get()+" cita(s) importada(s). Se omitieron registros duplicados, conflictos y pacientes inexistentes cuando corresponde.");cargarTodas();}catch(Exception ex){JOptionPane.showMessageDialog(FrmCitas.this,"Error al importar: "+ex.getMessage(),"Error",JOptionPane.ERROR_MESSAGE);}}};w.execute();
     }
 
     // ================= METODOS DE APOYO =================
@@ -329,127 +401,55 @@ public class FrmCitas extends javax.swing.JFrame {
         btnNuevoPaciente.setText("Nuevo paciente con cita");
         btnNuevoPaciente.addActionListener(this::btnNuevoPacienteActionPerformed);
 
-        javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
-        getContentPane().setLayout(layout);
-        layout.setHorizontalGroup(
-            layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGroup(layout.createSequentialGroup()
-                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addGroup(layout.createSequentialGroup()
-                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                            .addGroup(layout.createSequentialGroup()
-                                .addGap(40, 40, 40)
-                                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
-                                    .addComponent(jLabel1)
-                                    .addComponent(jLabel2)))
-                            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, layout.createSequentialGroup()
-                                .addContainerGap()
-                                .addComponent(jLabel3)))
-                        .addGap(18, 18, 18)
-                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                            .addComponent(txtFecha, javax.swing.GroupLayout.PREFERRED_SIZE, 153, javax.swing.GroupLayout.PREFERRED_SIZE)
-                            .addComponent(txtIdentificacion, javax.swing.GroupLayout.PREFERRED_SIZE, 153, javax.swing.GroupLayout.PREFERRED_SIZE)
-                            .addComponent(cmbHora, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                            .addComponent(txtMotivo, javax.swing.GroupLayout.PREFERRED_SIZE, 278, javax.swing.GroupLayout.PREFERRED_SIZE)
-                            .addComponent(cmbEstado, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)))
-                    .addGroup(layout.createSequentialGroup()
-                        .addGap(136, 136, 136)
-                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                            .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
-                                .addComponent(jLabel4)
-                                .addComponent(jLabel5))
-                            .addGroup(layout.createSequentialGroup()
-                                .addGap(3, 3, 3)
-                                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                                    .addGroup(layout.createSequentialGroup()
-                                        .addGap(29, 29, 29)
-                                        .addComponent(btnEliminar)
-                                        .addGap(39, 39, 39)
-                                        .addComponent(btnLimpiar))
-                                    .addGroup(layout.createSequentialGroup()
-                                        .addComponent(btnAgregar)
-                                        .addGap(18, 18, 18)
-                                        .addComponent(btnModificar)
-                                        .addGap(18, 18, 18)
-                                        .addComponent(btnCancelarCita)))))))
-                .addGap(136, 136, 136)
-                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, layout.createSequentialGroup()
-                        .addComponent(btnMostrarTodas)
-                        .addGap(172, 172, 172))
-                    .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, layout.createSequentialGroup()
-                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
-                            .addGroup(layout.createSequentialGroup()
-                                .addComponent(jLabel7)
-                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                                    .addGroup(layout.createSequentialGroup()
-                                        .addComponent(txtFiltroFecha, javax.swing.GroupLayout.PREFERRED_SIZE, 144, javax.swing.GroupLayout.PREFERRED_SIZE)
-                                        .addGap(227, 227, 227))
-                                    .addComponent(btnNuevoPaciente, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)))
-                            .addGroup(layout.createSequentialGroup()
-                                .addComponent(jLabel6)
-                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                                .addComponent(txtBuscar, javax.swing.GroupLayout.PREFERRED_SIZE, 144, javax.swing.GroupLayout.PREFERRED_SIZE)
-                                .addGap(18, 18, 18)
-                                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
-                                    .addComponent(btnBuscar, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                                    .addComponent(btnFiltrar, javax.swing.GroupLayout.PREFERRED_SIZE, 144, javax.swing.GroupLayout.PREFERRED_SIZE))))
-                        .addGap(65, 65, 65))))
-            .addComponent(jScrollPane2)
-        );
-        layout.setVerticalGroup(
-            layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGroup(layout.createSequentialGroup()
-                .addGap(49, 49, 49)
-                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
-                    .addGroup(layout.createSequentialGroup()
-                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                            .addComponent(txtIdentificacion, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                            .addComponent(jLabel1))
-                        .addGap(18, 18, 18)
-                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                            .addComponent(txtFecha, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                            .addComponent(jLabel2))
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                            .addComponent(jLabel3)
-                            .addComponent(cmbHora, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)))
-                    .addGroup(layout.createSequentialGroup()
-                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                            .addComponent(txtBuscar, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                            .addComponent(jLabel6)
-                            .addComponent(btnBuscar))
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                            .addComponent(jLabel7)
-                            .addComponent(txtFiltroFecha, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                            .addComponent(btnFiltrar))
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addComponent(btnMostrarTodas)))
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                    .addComponent(txtMotivo, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(jLabel4))
-                .addGap(12, 12, 12)
-                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                    .addComponent(cmbEstado, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(jLabel5))
-                .addGap(18, 18, 18)
-                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                    .addComponent(btnAgregar)
-                    .addComponent(btnModificar)
-                    .addComponent(btnCancelarCita))
-                .addGap(18, 18, 18)
-                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                    .addComponent(btnEliminar)
-                    .addComponent(btnLimpiar)
-                    .addComponent(btnNuevoPaciente))
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 64, Short.MAX_VALUE)
-                .addComponent(jScrollPane2, javax.swing.GroupLayout.PREFERRED_SIZE, 197, javax.swing.GroupLayout.PREFERRED_SIZE))
-        );
+        getContentPane().setLayout(new java.awt.BorderLayout(10, 10));
+        javax.swing.JPanel principal = new javax.swing.JPanel(new java.awt.BorderLayout(10, 10));
+        principal.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 14, 12, 14));
 
+        javax.swing.JPanel datos = new javax.swing.JPanel(new java.awt.GridBagLayout());
+        datos.setBorder(javax.swing.BorderFactory.createTitledBorder("Información de la cita"));
+        java.awt.GridBagConstraints gc = new java.awt.GridBagConstraints();
+        gc.insets = new java.awt.Insets(5, 7, 5, 7);
+        gc.anchor = java.awt.GridBagConstraints.WEST;
+        gc.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gc.weightx = 0;
+        gc.gridx = 0; gc.gridy = 0; datos.add(jLabel1, gc);
+        gc.gridy++; datos.add(jLabel2, gc);
+        gc.gridy++; datos.add(jLabel3, gc);
+        gc.gridy++; datos.add(jLabel4, gc);
+        gc.gridy++; datos.add(jLabel5, gc);
+        gc.gridx = 1; gc.gridy = 0; gc.weightx = 1; datos.add(txtIdentificacion, gc);
+        gc.gridy++; datos.add(txtFecha, gc);
+        gc.gridy++; datos.add(cmbHora, gc);
+        gc.gridy++; datos.add(txtMotivo, gc);
+        gc.gridy++; datos.add(cmbEstado, gc);
+
+        javax.swing.JPanel acciones = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.CENTER, 10, 8));
+        acciones.add(btnAgregar); acciones.add(btnModificar); acciones.add(btnCancelarCita);
+        acciones.add(btnEliminar); acciones.add(btnLimpiar); acciones.add(btnNuevoPaciente);
+        javax.swing.JButton btnSalir = new javax.swing.JButton("Salir"); btnSalir.addActionListener(e -> dispose()); acciones.add(btnSalir);
+
+        javax.swing.JPanel busqueda = new javax.swing.JPanel(new java.awt.GridBagLayout());
+        busqueda.setBorder(javax.swing.BorderFactory.createTitledBorder("Buscar y filtrar citas"));
+        java.awt.GridBagConstraints bc = new java.awt.GridBagConstraints();
+        bc.insets = new java.awt.Insets(4, 6, 4, 6); bc.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        bc.gridx = 0; bc.gridy = 0; bc.weightx = 0; busqueda.add(jLabel6, bc);
+        bc.gridx = 1; bc.weightx = 1; busqueda.add(txtBuscar, bc);
+        bc.gridx = 2; bc.weightx = 0; busqueda.add(btnBuscar, bc);
+        bc.gridx = 0; bc.gridy = 1; busqueda.add(jLabel7, bc);
+        bc.gridx = 1; bc.weightx = 1; busqueda.add(txtFiltroFecha, bc);
+        bc.gridx = 2; bc.weightx = 0; busqueda.add(btnFiltrar, bc);
+        bc.gridx = 3; busqueda.add(btnMostrarTodas, bc);
+
+        javax.swing.JPanel superior = new javax.swing.JPanel(new java.awt.BorderLayout(8, 8));
+        superior.add(datos, java.awt.BorderLayout.NORTH);
+        superior.add(acciones, java.awt.BorderLayout.CENTER);
+        superior.add(busqueda, java.awt.BorderLayout.SOUTH);
+        principal.add(superior, java.awt.BorderLayout.NORTH);
+        principal.add(jScrollPane2, java.awt.BorderLayout.CENTER);
+        getContentPane().add(principal, java.awt.BorderLayout.CENTER);
         pack();
+        setSize(1000, 680);
+        setLocationRelativeTo(null);
     }// </editor-fold>//GEN-END:initComponents
 
     private void txtFechaActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_txtFechaActionPerformed

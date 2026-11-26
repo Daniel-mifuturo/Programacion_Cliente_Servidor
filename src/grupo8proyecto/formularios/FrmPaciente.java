@@ -5,8 +5,11 @@
 package grupo8proyecto.formularios;
 
 import grupo8proyecto.dao.PacienteDAO;
+import grupo8proyecto.modelo.Usuario;
 import grupo8proyecto.modelo.Paciente;
 import grupo8proyecto.utilidades.ExportadorCSV;
+import grupo8proyecto.utilidades.ImportadorCSV;
+import grupo8proyecto.utilidades.TransferenciaDAT;
 
 import java.awt.BorderLayout;
 import java.awt.Cursor;
@@ -25,6 +28,9 @@ import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JMenuBar;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
@@ -48,6 +54,19 @@ public class FrmPaciente extends javax.swing.JFrame {
             java.util.logging.Logger.getLogger(FrmPaciente.class.getName());
 
     private final PacienteDAO pacienteDAO = new PacienteDAO();
+    private Usuario usuarioActual;
+
+    public FrmPaciente() { this(null); }
+
+    public FrmPaciente(Usuario usuario) {
+        this.usuarioActual = usuario;
+        initComponents();
+        construirInterfaz();
+        grupo8proyecto.utilidades.EstiloBotones.aplicar(this);
+        configurarMenuImportacionExportacion();
+        configurarEventos();
+        cargarPacientes();
+    }
 
     private JTextField txtIdentificacion;
     private JTextField txtNombre;
@@ -74,13 +93,6 @@ public class FrmPaciente extends javax.swing.JFrame {
 
     private int idPacienteSeleccionado = -1;
 
-    public FrmPaciente() {
-        initComponents();
-
-        construirInterfaz();
-        configurarEventos();
-        cargarPacientes();
-    }
 
     private void construirInterfaz() {
 
@@ -135,6 +147,7 @@ public class FrmPaciente extends javax.swing.JFrame {
         panelBotones.add(btnEliminar);
         panelBotones.add(btnLimpiar);
         panelBotones.add(btnExportar);
+        JButton btnSalirFormulario = new JButton("Salir"); btnSalirFormulario.addActionListener(e -> dispose()); panelBotones.add(btnSalirFormulario);
 
         JPanel panelSuperior = new JPanel(new BorderLayout(5, 5));
         panelSuperior.add(panelFormulario, BorderLayout.CENTER);
@@ -197,6 +210,105 @@ public class FrmPaciente extends javax.swing.JFrame {
         panel.add(campo);
     }
 
+
+
+    private void configurarMenuImportacionExportacion() {
+        JMenuBar barra = new JMenuBar();
+        JMenu menuArchivo = new JMenu("Archivo");
+        JMenu menuDatos = new JMenu("Importar / Exportar");
+        JMenuItem importarCsv = new JMenuItem("Importar pacientes CSV...");
+        JMenuItem exportarCsv = new JMenuItem("Exportar pacientes CSV...");
+        JMenuItem importarDat = new JMenuItem("Importar pacientes DAT...");
+        JMenuItem exportarDat = new JMenuItem("Exportar pacientes DAT...");
+        importarCsv.addActionListener(e -> importarPacientesCSV());
+        exportarCsv.addActionListener(e -> exportarPacientesCSV());
+        importarDat.addActionListener(e -> importarPacientesDAT());
+        exportarDat.addActionListener(e -> exportarPacientesDAT());
+        menuDatos.add(importarCsv); menuDatos.add(exportarCsv);
+        menuDatos.addSeparator(); menuDatos.add(importarDat); menuDatos.add(exportarDat);
+        JMenuItem salir = new JMenuItem("Salir"); salir.addActionListener(e -> dispose());
+        menuArchivo.add(menuDatos); menuArchivo.addSeparator(); menuArchivo.add(salir); barra.add(menuArchivo); setJMenuBar(barra);
+        boolean administrador = usuarioActual != null && usuarioActual.esAdministrador();
+        menuDatos.setEnabled(administrador);
+        importarCsv.setEnabled(administrador); exportarCsv.setEnabled(administrador);
+        importarDat.setEnabled(administrador); exportarDat.setEnabled(administrador);
+        if (btnExportar != null) btnExportar.setEnabled(administrador);
+    }
+
+    private boolean validarPermisoTransferencia() {
+        if (usuarioActual != null && usuarioActual.esAdministrador()) return true;
+        JOptionPane.showMessageDialog(this, "La importación y exportación de pacientes es exclusiva del administrador.",
+                "Acceso denegado", JOptionPane.WARNING_MESSAGE);
+        return false;
+    }
+
+    private File seleccionarArchivo(String titulo, String extension, boolean guardar) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle(titulo);
+        chooser.setFileFilter(new FileNameExtensionFilter("Archivo " + extension.toUpperCase(), extension));
+        int resultado = guardar ? chooser.showSaveDialog(this) : chooser.showOpenDialog(this);
+        if (resultado != JFileChooser.APPROVE_OPTION) return null;
+        File f=chooser.getSelectedFile();
+        if(guardar && !f.getName().toLowerCase().endsWith("."+extension))
+            f=new File(f.getParentFile(),f.getName()+"."+extension);
+        return f;
+    }
+
+    private void importarPacientesCSV() {
+        if (!validarPermisoTransferencia()) return;
+        File archivo=seleccionarArchivo("Seleccionar CSV de pacientes","csv",false);
+        if(archivo==null)return;
+        ejecutarImportacion(archivo, true);
+    }
+
+    private void importarPacientesDAT() {
+        if (!validarPermisoTransferencia()) return;
+        File archivo=seleccionarArchivo("Seleccionar DAT de pacientes","dat",false);
+        if(archivo==null)return;
+        ejecutarImportacion(archivo, false);
+    }
+
+    private void ejecutarImportacion(File archivo, boolean csv) {
+        if (!validarPermisoTransferencia()) return;
+        establecerBotones(false); mostrarTrabajando("Importando pacientes...");
+        SwingWorker<Integer,Void> worker=new SwingWorker<>() {
+            protected Integer doInBackground() throws Exception {
+                return csv ? ImportadorCSV.importarPacientes(archivo,pacienteDAO)
+                           : TransferenciaDAT.importarPacientes(archivo,pacienteDAO);
+            }
+            protected void done() {
+                try {
+                    int n=get(); mostrarListo(n+" paciente(s) importado(s).");
+                    JOptionPane.showMessageDialog(FrmPaciente.this,
+                        n+" paciente(s) importado(s). Los registros con identificación duplicada se omitieron.");
+                    cargarPacientes();
+                } catch(Exception ex) {
+                    JOptionPane.showMessageDialog(FrmPaciente.this,"Error al importar: "+ex.getMessage(),
+                        "Importación",JOptionPane.ERROR_MESSAGE);
+                    mostrarListo("Error al importar.");
+                } finally { establecerBotones(true); }
+            }
+        }; worker.execute();
+    }
+
+    private void exportarPacientesDAT() {
+        if (!validarPermisoTransferencia()) return;
+        File archivo=seleccionarArchivo("Guardar respaldo DAT de pacientes","dat",true);
+        if(archivo==null)return;
+        establecerBotones(false); mostrarTrabajando("Exportando pacientes DAT...");
+        SwingWorker<Integer,Void> worker=new SwingWorker<>() {
+            protected Integer doInBackground() throws Exception {
+                List<Paciente> lista=pacienteDAO.listarTodos();
+                TransferenciaDAT.exportarPacientes(archivo,lista); return lista.size();
+            }
+            protected void done() {
+                try { JOptionPane.showMessageDialog(FrmPaciente.this,get()+" paciente(s) exportado(s).");
+                    mostrarListo("Respaldo DAT creado."); }
+                catch(Exception ex){JOptionPane.showMessageDialog(FrmPaciente.this,ex.getMessage(),"Error",JOptionPane.ERROR_MESSAGE);}
+                finally{establecerBotones(true);}
+            }
+        };worker.execute();
+    }
 
     private void configurarEventos() {
 
@@ -290,7 +402,7 @@ public class FrmPaciente extends javax.swing.JFrame {
                 btnGuardar.setEnabled(true);
                 btnModificar.setEnabled(true);
                 btnEliminar.setEnabled(true);
-                btnExportar.setEnabled(true);
+                btnExportar.setEnabled(usuarioActual != null && usuarioActual.esAdministrador());
             }
         }
     };
@@ -383,6 +495,7 @@ public class FrmPaciente extends javax.swing.JFrame {
      * 3. Al terminar informa el resultado con JOptionPane.
      */
     private void exportarPacientesCSV() {
+        if (!validarPermisoTransferencia()) return;
 
         JFileChooser selector = new JFileChooser();
         selector.setDialogTitle("Guardar listado de pacientes");
@@ -836,7 +949,7 @@ public class FrmPaciente extends javax.swing.JFrame {
     btnModificar.setEnabled(habilitados);
     btnEliminar.setEnabled(habilitados);
     btnLimpiar.setEnabled(habilitados);
-    btnExportar.setEnabled(habilitados);
+    btnExportar.setEnabled(habilitados && usuarioActual != null && usuarioActual.esAdministrador());
     }
 
 

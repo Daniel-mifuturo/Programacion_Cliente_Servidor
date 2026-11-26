@@ -9,6 +9,13 @@ import java.awt.FlowLayout;
 import java.sql.SQLException;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.io.File;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
+import javax.swing.JFileChooser;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import grupo8proyecto.utilidades.TransferenciaBitacora;
 import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -59,6 +66,7 @@ public class FrmBitacora extends JFrame {
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         setSize(720, 480);
         setLocationRelativeTo(null);
+        configurarMenuArchivo();
 
         JPanel filtros = new JPanel(new FlowLayout(FlowLayout.LEFT));
         filtros.setBorder(BorderFactory.createTitledBorder("Filtros"));
@@ -75,12 +83,13 @@ public class FrmBitacora extends JFrame {
         tabla.getColumnModel().getColumn(0).setMaxWidth(60);
 
         JPanel inferior = new JPanel(new BorderLayout());
-        JButton btnCerrar = new JButton("Cerrar");
+        JButton btnCerrar = new JButton("Salir");
         inferior.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
         inferior.add(lblTotal, BorderLayout.WEST);
         inferior.add(btnCerrar, BorderLayout.EAST);
 
         add(filtros, BorderLayout.NORTH);
+        grupo8proyecto.utilidades.EstiloBotones.aplicar(this);
         add(new JScrollPane(tabla), BorderLayout.CENTER);
         add(inferior, BorderLayout.SOUTH);
 
@@ -96,6 +105,21 @@ public class FrmBitacora extends JFrame {
         if (tienePermiso()) {
             cargar();
         }
+    }
+
+    private void configurarMenuArchivo() {
+        JMenuBar barra=new JMenuBar(); JMenu archivo=new JMenu("Archivo"); JMenu datos=new JMenu("Importar / Exportar");
+        JMenuItem expCsv=new JMenuItem("Exportar bitácora CSV..."); JMenuItem impCsv=new JMenuItem("Importar bitácora CSV...");
+        JMenuItem expDat=new JMenuItem("Exportar bitácora DAT..."); JMenuItem impDat=new JMenuItem("Importar bitácora DAT..."); JMenuItem salir=new JMenuItem("Salir");
+        expCsv.addActionListener(e->transferirBitacora("CSV",true)); impCsv.addActionListener(e->transferirBitacora("CSV",false));
+        expDat.addActionListener(e->transferirBitacora("DAT",true)); impDat.addActionListener(e->transferirBitacora("DAT",false)); salir.addActionListener(e->dispose());
+        datos.add(expCsv);datos.add(impCsv);datos.addSeparator();datos.add(expDat);datos.add(impDat);archivo.add(datos);archivo.addSeparator();archivo.add(salir);barra.add(archivo);setJMenuBar(barra);
+    }
+    private void transferirBitacora(String formato,boolean exportar){
+        JFileChooser chooser=new JFileChooser();String ext=formato.toLowerCase();chooser.setDialogTitle((exportar?"Guardar":"Seleccionar")+" bitácora "+formato);chooser.setFileFilter(new FileNameExtensionFilter("Archivo "+formato+" (*."+ext+")",ext));
+        int r=exportar?chooser.showSaveDialog(this):chooser.showOpenDialog(this);if(r!=JFileChooser.APPROVE_OPTION)return;File f=chooser.getSelectedFile();if(exportar&&!f.getName().toLowerCase().endsWith("."+ext))f=new File(f.getParentFile(),f.getName()+"."+ext);
+        final File archivo=f; new SwingWorker<Integer,Void>(){protected Integer doInBackground()throws Exception{if(exportar){List<BitacoraAcceso> registros=dao.consultar("",null);if(formato.equals("CSV"))return TransferenciaBitacora.exportarCSV(archivo,registros);TransferenciaBitacora.exportarDAT(archivo,registros);return registros.size();}return formato.equals("CSV")?TransferenciaBitacora.importarCSV(archivo,dao):TransferenciaBitacora.importarDAT(archivo,dao);}
+        protected void done(){try{JOptionPane.showMessageDialog(FrmBitacora.this,get()+" registro(s) "+(exportar?"exportado(s)":"importado(s)"));if(!exportar)cargar();}catch(Exception ex){JOptionPane.showMessageDialog(FrmBitacora.this,"Error: "+ex.getMessage(),"Transferencia",JOptionPane.ERROR_MESSAGE);}}}.execute();
     }
 
     private boolean tienePermiso() {

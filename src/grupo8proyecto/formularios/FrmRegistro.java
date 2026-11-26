@@ -25,6 +25,7 @@ public class FrmRegistro extends javax.swing.JFrame {
      */
     public FrmRegistro() {
         initComponents();
+        grupo8proyecto.utilidades.EstiloBotones.aplicar(this);
         this.setLocationRelativeTo(null);
         this.setResizable(false);
     }

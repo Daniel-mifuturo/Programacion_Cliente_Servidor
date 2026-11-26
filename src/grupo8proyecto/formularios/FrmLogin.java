@@ -27,6 +27,7 @@ public class FrmLogin extends javax.swing.JFrame {
      */
     public FrmLogin() {
         initComponents();
+        grupo8proyecto.utilidades.EstiloBotones.aplicar(this);
         this.setLocationRelativeTo(null);
         this.setResizable(false);
     }
@@ -76,7 +77,18 @@ public class FrmLogin extends javax.swing.JFrame {
         jButton3.setPreferredSize(new java.awt.Dimension(64, 24));
         jButton3.addActionListener(this::jButton3ActionPerformed);
 
-        jLabel3.setText("Clínica Odontológica DLM");
+        jLabel3.setText("");
+        try {
+            java.net.URL logoURL = getClass().getResource("/grupo8proyecto/recursos/logo.png");
+            if (logoURL != null) {
+                javax.swing.ImageIcon original = new javax.swing.ImageIcon(logoURL);
+                java.awt.Image imagen = original.getImage().getScaledInstance(300, 125, java.awt.Image.SCALE_SMOOTH);
+                jLabel3.setIcon(new javax.swing.ImageIcon(imagen));
+                jLabel3.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+            }
+        } catch (Exception ex) {
+            logger.log(java.util.logging.Level.WARNING, "No se pudo cargar el logo.", ex);
+        }
 
         jPasswordField1.addActionListener(this::jPasswordField1ActionPerformed);
 
@@ -108,15 +120,15 @@ public class FrmLogin extends javax.swing.JFrame {
                 .addComponent(jButton2, javax.swing.GroupLayout.PREFERRED_SIZE, 83, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addGap(47, 47, 47))
             .addGroup(jPanel1Layout.createSequentialGroup()
-                .addGap(135, 135, 135)
-                .addComponent(jLabel3, javax.swing.GroupLayout.PREFERRED_SIZE, 201, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+                .addGap(0, 0, Short.MAX_VALUE)
+                .addComponent(jLabel3, javax.swing.GroupLayout.PREFERRED_SIZE, 300, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGap(0, 0, Short.MAX_VALUE))
         );
         jPanel1Layout.setVerticalGroup(
             jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(jPanel1Layout.createSequentialGroup()
                 .addContainerGap()
-                .addComponent(jLabel3, javax.swing.GroupLayout.PREFERRED_SIZE, 24, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addComponent(jLabel3, javax.swing.GroupLayout.PREFERRED_SIZE, 125, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
 		.addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addComponent(jLabel1, javax.swing.GroupLayout.PREFERRED_SIZE, 16, javax.swing.GroupLayout.PREFERRED_SIZE)
@@ -150,6 +162,9 @@ public class FrmLogin extends javax.swing.JFrame {
         );
 
         pack();
+        setSize(520, 370);
+        setMinimumSize(new java.awt.Dimension(520, 370));
+        setLocationRelativeTo(null);
     }// </editor-fold>//GEN-END:initComponents
     
           

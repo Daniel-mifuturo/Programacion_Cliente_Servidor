@@ -33,6 +33,17 @@ public class BitacoraAccesoDAO {
         }
     }
 
+    /** Inserta un registro histórico importado, conservando su fecha original. */
+    public void importarRegistro(BitacoraAcceso registro) throws SQLException {
+        String sql = "INSERT INTO bitacora_accesos (correo, resultado, fecha_hora) VALUES (?, ?, ?)";
+        try (Connection con = abrirConexion(); PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, registro.getCorreo());
+            ps.setString(2, registro.getResultado());
+            ps.setTimestamp(3, Timestamp.valueOf(registro.getFechaHora()));
+            ps.executeUpdate();
+        }
+    }
+
     /**
      * Consulta la bitácora, del intento más reciente al más antiguo.
      *

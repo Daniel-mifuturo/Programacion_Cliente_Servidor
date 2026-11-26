@@ -15,6 +15,9 @@ import java.util.List;
 import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JFrame;
@@ -75,7 +78,9 @@ public class FrmAdministracionUsuarios extends JFrame {
         setSize(900, 560);
         setLocationRelativeTo(null);
 
+        configurarMenuArchivo();
         add(crearPanelBusqueda(), BorderLayout.NORTH);
+        grupo8proyecto.utilidades.EstiloBotones.aplicar(this);
         add(crearPanelTabla(), BorderLayout.CENTER);
         add(crearPanelFormulario(), BorderLayout.SOUTH);
 
@@ -103,6 +108,11 @@ public class FrmAdministracionUsuarios extends JFrame {
     }
 
     // ===================== CONSTRUCCIÓN DE LA VENTANA =====================
+
+    private void configurarMenuArchivo() {
+        JMenuBar barra=new JMenuBar(); JMenu archivo=new JMenu("Archivo"); JMenuItem salir=new JMenuItem("Salir");
+        salir.addActionListener(e->dispose()); archivo.add(salir); barra.add(archivo); setJMenuBar(barra);
+    }
 
     private JPanel crearPanelBusqueda() {
         JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT));
@@ -155,7 +165,7 @@ public class FrmAdministracionUsuarios extends JFrame {
 
         JPanel botones = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         JButton btnLimpiar = new JButton("Limpiar selección");
-        JButton btnCerrar = new JButton("Cerrar");
+        JButton btnCerrar = new JButton("Salir");
         botones.add(btnGuardar);
         botones.add(btnEstado);
         botones.add(btnLimpiar);

@@ -27,6 +27,7 @@ public class FrmPacienteCita extends javax.swing.JFrame {
 
     public FrmPacienteCita() {
         initComponents();
+        grupo8proyecto.utilidades.EstiloBotones.aplicar(this);
         setLocationRelativeTo(null);
     }
 
