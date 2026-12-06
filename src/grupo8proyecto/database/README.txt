@@ -30,15 +30,22 @@ INSTALACION DESDE CERO
      citas             17
      bitacora_accesos  12
 
-ATENCION: clinica_dlm.sql BORRA y vuelve a crear las tablas de login_db.
+ATENCION: clinica_dlm.sql BORRA y vuelve a crear las tablas de dlm_clinica.
 Si se tiene informacion que se quiere conservar, hacer un respaldo antes.
+
+CAMBIO DE NOMBRE DE LA BASE DE DATOS
+En el Avance 1 la base se llamaba login_db. Ahora se llama dlm_clinica,
+un nombre que describe el negocio. Para pasarse al nombre nuevo:
+1. Ejecutar clinica_dlm.sql (crea dlm_clinica con todo lo necesario).
+2. Cambiar db.url en config.properties (ver abajo).
+3. Opcional: borrar la base vieja con  DROP DATABASE login_db;
 
 CONFIGURACION DE CONEXION
 
 Cada integrante pone SUS credenciales locales de MySQL en
 src/OtherSources/config.properties:
 
-db.url=jdbc:mysql://localhost:3306/login_db
+db.url=jdbc:mysql://localhost:3306/dlm_clinica
 db.user=TU_USUARIO
 db.password=TU_CLAVE
 
@@ -60,7 +67,7 @@ Los usuarios que se registran desde FrmRegistro quedan con rol USUARIO.
 Para convertir uno en administrador, un administrador puede hacerlo
 desde Administracion de usuarios, o con MySQL:
 
-USE login_db;
+USE dlm_clinica;
 UPDATE usuarios SET rol = 'ADMINISTRADOR' WHERE correo = 'TU_CORREO_AQUI';
 
 ESCENARIOS PARA EL VIDEO
