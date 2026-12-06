@@ -221,65 +221,147 @@ public class FrmCitas extends javax.swing.JFrame {
                 "Error", JOptionPane.ERROR_MESSAGE);
     }
 
-    // Valida el formulario y arma la Cita. Si algo esta mal, muestra el aviso y devuelve null.
-    // idCitaActual: 0 si es una cita nueva, o el id de la cita que se está modificando.
-    private Cita leerFormulario(int idCitaActual) throws SQLException {
+    // Solo valida campos y construye el objeto en el EDT.
+    // Las validaciones que consultan MySQL se ejecutan dentro del SwingWorker.
+    private Cita leerFormulario(int idCitaActual) {
         String identificacion = txtIdentificacion.getText().trim();
         String textoFecha = txtFecha.getText().trim();
         String motivo = txtMotivo.getText().trim();
         String estado = cmbEstado.getSelectedItem().toString();
 
-        // 1. Campos obligatorios
         if (identificacion.isEmpty() || textoFecha.isEmpty() || motivo.isEmpty()) {
             mostrarAviso("Complete la identificación del paciente, la fecha y el motivo.");
             return null;
         }
-
-        // 2. Largo del motivo (en la tabla es VARCHAR(150))
         if (motivo.length() > 150) {
             mostrarAviso("El motivo no puede tener más de 150 caracteres.");
             return null;
         }
 
-        // 3. Formato de la fecha
         LocalDate fecha;
+        LocalTime hora;
         try {
             fecha = LocalDate.parse(textoFecha);
+            hora = LocalTime.parse(cmbHora.getSelectedItem().toString());
         } catch (DateTimeParseException ex) {
             mostrarAviso("La fecha debe tener el formato aaaa-mm-dd, por ejemplo 2026-11-30.");
             return null;
         }
 
-        // 4. No se agenda en el pasado (solo se permite si la cita ya fue atendida o cancelada)
         boolean citaActiva = estado.equals("Pendiente") || estado.equals("Confirmada");
         if (citaActiva && fecha.isBefore(LocalDate.now())) {
             mostrarAviso("No se pueden agendar citas pendientes o confirmadas en fechas anteriores a hoy.");
             return null;
         }
 
-        // 5. El paciente debe existir
-        int idPaciente = dao.buscarIdPaciente(identificacion);
-        if (idPaciente == 0) {
-            mostrarAviso("No existe un paciente con esa identificación.");
-            return null;
-        }
-
-        // 6. El horario no puede estar ocupado
-        LocalTime hora = LocalTime.parse(cmbHora.getSelectedItem().toString());
-        if (dao.horarioOcupado(fecha, hora, idCitaActual)) {
-            mostrarAviso("Ya hay una cita registrada el " + fecha + " a las " + hora + ".");
-            return null;
-        }
-
-        // 7. El paciente no puede tener otra cita activa ese mismo día
-        if (!estado.equals("Cancelada") && dao.pacienteTieneCitaEseDia(idPaciente, fecha, idCitaActual)) {
-            mostrarAviso("Ese paciente ya tiene otra cita ese mismo día.");
-            return null;
-        }
-
-        Cita cita = new Cita(idPaciente, fecha, hora, motivo, estado);
+        Cita cita = new Cita(0, fecha, hora, motivo, estado);
         cita.setIdCita(idCitaActual);
+        // La identificación se conserva temporalmente en el campo del modelo
+        // para resolver el id del paciente dentro del hilo de fondo.
+        cita.setIdentificacionPaciente(identificacion);
         return cita;
+    }
+
+    /**
+     * Resuelve el paciente y verifica conflictos de horario en el hilo de fondo.
+     * Nunca se ejecutan consultas JDBC desde el Event Dispatch Thread.
+     */
+    private void validarCitaEnBD(Cita cita, int idCitaActual) throws SQLException {
+        int idPaciente = dao.buscarIdPaciente(cita.getIdentificacionPaciente());
+        if (idPaciente == 0) {
+            throw new IllegalArgumentException("No existe un paciente con esa identificación.");
+        }
+        if (dao.horarioOcupado(cita.getFecha(), cita.getHora(), idCitaActual)) {
+            throw new IllegalArgumentException("Ya hay una cita registrada el "
+                    + cita.getFecha() + " a las " + cita.getHora() + ".");
+        }
+        if (!"Cancelada".equals(cita.getEstado())
+                && dao.pacienteTieneCitaEseDia(idPaciente, cita.getFecha(), idCitaActual)) {
+            throw new IllegalArgumentException("Ese paciente ya tiene otra cita ese mismo día.");
+        }
+        cita.setIdPaciente(idPaciente);
+    }
+
+    private void ejecutarOperacionCita(String mensaje, Cita cita, int tipoOperacion) {
+        // tipoOperacion: 1 insertar, 2 modificar, 3 cancelar, 4 eliminar.
+        cambiarEstadoOperaciones(true, mensaje);
+        SwingWorker<String, Void> worker = new SwingWorker<String, Void>() {
+            @Override
+            protected String doInBackground() throws Exception {
+                if (tipoOperacion == 1 || tipoOperacion == 2) {
+                    validarCitaEnBD(cita, cita.getIdCita());
+                }
+                switch (tipoOperacion) {
+                    case 1:
+                        dao.insertar(cita);
+                        return "Cita registrada correctamente.";
+                    case 2:
+                        dao.modificar(cita);
+                        return "Cita modificada correctamente.";
+                    case 3:
+                        dao.cancelar(cita.getIdCita());
+                        return "La cita fue cancelada.";
+                    case 4:
+                        dao.eliminar(cita.getIdCita());
+                        return "Cita eliminada.";
+                    default:
+                        throw new IllegalStateException("Tipo de operación no válido.");
+                }
+            }
+
+            @Override
+            protected void done() {
+                cambiarEstadoOperaciones(false, TITULO);
+                try {
+                    JOptionPane.showMessageDialog(FrmCitas.this, get(),
+                            "Operación exitosa", JOptionPane.INFORMATION_MESSAGE);
+                    limpiarFormulario();
+                    cargarTodas();
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    JOptionPane.showMessageDialog(FrmCitas.this,
+                            "La operación fue interrumpida.", "Error", JOptionPane.ERROR_MESSAGE);
+                } catch (ExecutionException ex) {
+                    Throwable causa = ex.getCause();
+                    if (causa instanceof IllegalArgumentException) {
+                        mostrarAviso(causa.getMessage());
+                    } else if (causa instanceof SQLException) {
+                        mostrarError("No se pudo completar la operación de la cita.",
+                                (SQLException) causa);
+                    } else {
+                        JOptionPane.showMessageDialog(FrmCitas.this,
+                                "No se pudo completar la operación.\nDetalle: "
+                                + (causa == null ? ex.getMessage() : causa.getMessage()),
+                                "Error", JOptionPane.ERROR_MESSAGE);
+                    }
+                }
+            }
+        };
+        worker.execute();
+    }
+
+    private void cambiarEstadoOperaciones(boolean ocupado, String mensaje) {
+        btnAgregar.setEnabled(!ocupado);
+        btnModificar.setEnabled(!ocupado);
+        btnCancelarCita.setEnabled(!ocupado);
+        btnEliminar.setEnabled(!ocupado);
+        btnLimpiar.setEnabled(!ocupado);
+        btnNuevoPaciente.setEnabled(!ocupado);
+        btnBuscar.setEnabled(!ocupado);
+        btnFiltrar.setEnabled(!ocupado);
+        btnMostrarTodas.setEnabled(!ocupado);
+        txtIdentificacion.setEnabled(!ocupado);
+        txtFecha.setEnabled(!ocupado);
+        cmbHora.setEnabled(!ocupado);
+        txtMotivo.setEnabled(!ocupado);
+        cmbEstado.setEnabled(!ocupado);
+        txtBuscar.setEnabled(!ocupado);
+        txtFiltroFecha.setEnabled(!ocupado);
+        tblCitas.setEnabled(!ocupado);
+        setCursor(ocupado
+                ? Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR)
+                : Cursor.getDefaultCursor());
+        setTitle(ocupado ? TITULO + " - " + mensaje : TITULO);
     }
 
     /**
@@ -461,73 +543,49 @@ public class FrmCitas extends javax.swing.JFrame {
     }//GEN-LAST:event_cmbHoraActionPerformed
 
     private void btnAgregarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnAgregarActionPerformed
-        try {
-            Cita cita = leerFormulario(0);
-            if (cita != null) {
-                dao.insertar(cita);
-                JOptionPane.showMessageDialog(this, "Cita registrada correctamente.");
-                limpiarFormulario();
-                cargarTodas();
-            }
-        } catch (SQLException ex) {
-            mostrarError("No se pudo registrar la cita.", ex);
+        Cita cita = leerFormulario(0);
+        if (cita != null) {
+            ejecutarOperacionCita("Guardando cita...", cita, 1);
         }
     }//GEN-LAST:event_btnAgregarActionPerformed
 
     private void btnModificarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnModificarActionPerformed
         if (idSeleccionado == 0) {
             mostrarAviso("Seleccione en la tabla la cita que desea modificar.");
-        } else {
-            try {
-                Cita cita = leerFormulario(idSeleccionado);
-                if (cita != null) {
-                    dao.modificar(cita);
-                    JOptionPane.showMessageDialog(this, "Cita modificada correctamente.");
-                    limpiarFormulario();
-                    cargarTodas();
-                }
-            } catch (SQLException ex) {
-                mostrarError("No se pudo modificar la cita.", ex);
-            }
+            return;
+        }
+        Cita cita = leerFormulario(idSeleccionado);
+        if (cita != null) {
+            ejecutarOperacionCita("Modificando cita...", cita, 2);
         }
     }//GEN-LAST:event_btnModificarActionPerformed
 
     private void btnCancelarCitaActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCancelarCitaActionPerformed
         if (idSeleccionado == 0) {
             mostrarAviso("Seleccione en la tabla la cita que desea cancelar.");
-        } else {
-            int respuesta = JOptionPane.showConfirmDialog(this,
-                    "¿Desea cancelar esta cita?", "Confirmar", JOptionPane.YES_NO_OPTION);
-            if (respuesta == JOptionPane.YES_OPTION) {
-                try {
-                    dao.cancelar(idSeleccionado);
-                    JOptionPane.showMessageDialog(this, "La cita fue cancelada.");
-                    limpiarFormulario();
-                    cargarTodas();
-                } catch (SQLException ex) {
-                    mostrarError("No se pudo cancelar la cita.", ex);
-                }
-            }
+            return;
+        }
+        int respuesta = JOptionPane.showConfirmDialog(this,
+                "¿Desea cancelar esta cita?", "Confirmar", JOptionPane.YES_NO_OPTION);
+        if (respuesta == JOptionPane.YES_OPTION) {
+            Cita cita = new Cita();
+            cita.setIdCita(idSeleccionado);
+            ejecutarOperacionCita("Cancelando cita...", cita, 3);
         }
     }//GEN-LAST:event_btnCancelarCitaActionPerformed
 
     private void btnEliminarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnEliminarActionPerformed
         if (idSeleccionado == 0) {
             mostrarAviso("Seleccione en la tabla la cita que desea eliminar.");
-        } else {
-            int respuesta = JOptionPane.showConfirmDialog(this,
-                    "¿Seguro que desea eliminar esta cita? Esta accion no se puede deshacer.",
-                    "Confirmar eliminacion", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-            if (respuesta == JOptionPane.YES_OPTION) {
-                try {
-                    dao.eliminar(idSeleccionado);
-                    JOptionPane.showMessageDialog(this, "Cita eliminada.");
-                    limpiarFormulario();
-                    cargarTodas();
-                } catch (SQLException ex) {
-                    mostrarError("No se pudo eliminar la cita.", ex);
-                }
-            }
+            return;
+        }
+        int respuesta = JOptionPane.showConfirmDialog(this,
+                "¿Seguro que desea eliminar esta cita? Esta acción no se puede deshacer.",
+                "Confirmar eliminación", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (respuesta == JOptionPane.YES_OPTION) {
+            Cita cita = new Cita();
+            cita.setIdCita(idSeleccionado);
+            ejecutarOperacionCita("Eliminando cita...", cita, 4);
         }
     }//GEN-LAST:event_btnEliminarActionPerformed
 

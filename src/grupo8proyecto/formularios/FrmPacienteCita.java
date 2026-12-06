@@ -13,6 +13,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import javax.swing.JOptionPane;
+import javax.swing.SwingWorker;
+import java.util.concurrent.ExecutionException;
 
 /**
  *
@@ -47,47 +49,43 @@ public class FrmPacienteCita extends javax.swing.JFrame {
         cmbHora.setSelectedIndex(0);
     }
 
-    // Valida los datos y llama a la transaccion
+    // Valida los datos en el EDT y ejecuta TODAS las consultas/transacciones
+    // de MySQL en un SwingWorker para no congelar la interfaz.
     private void registrar() {
-        String identificacion = txtIdentificacion.getText().trim();
-        String nombre = txtNombre.getText().trim();
-        String telefono = txtTelefono.getText().trim();
-        String correo = txtCorreo.getText().trim();
-        String textoNacimiento = txtFechaNacimiento.getText().trim();
-        String textoFechaCita = txtFechaCita.getText().trim();
-        String motivo = txtMotivo.getText().trim();
+        final String identificacion = txtIdentificacion.getText().trim();
+        final String nombre = txtNombre.getText().trim();
+        final String telefono = txtTelefono.getText().trim();
+        final String correo = txtCorreo.getText().trim();
+        final String textoNacimiento = txtFechaNacimiento.getText().trim();
+        final String textoFechaCita = txtFechaCita.getText().trim();
+        final String motivo = txtMotivo.getText().trim();
 
-        // 1. Campos obligatorios
-        if (identificacion.isEmpty() || nombre.isEmpty() || telefono.isEmpty() || correo.isEmpty()
-                || textoNacimiento.isEmpty() || textoFechaCita.isEmpty() || motivo.isEmpty()) {
+        if (identificacion.isEmpty() || nombre.isEmpty() || telefono.isEmpty()
+                || correo.isEmpty() || textoNacimiento.isEmpty()
+                || textoFechaCita.isEmpty() || motivo.isEmpty()) {
             mostrarAviso("Todos los campos son obligatorios.");
             return;
         }
-
-        // 2. Telefono de 8 numeros
         if (!telefono.matches("[0-9]{8}")) {
             mostrarAviso("El telefono debe tener 8 numeros, sin guiones ni espacios.");
             return;
         }
-
-        // 3. Formato del correo 
         if (!correo.matches("^[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+$")) {
             mostrarAviso("El formato del correo no es valido.");
             return;
         }
-
-        // 4. Largos maximos según la tabla
         if (nombre.length() > 100 || motivo.length() > 150) {
             mostrarAviso("El nombre admite hasta 100 caracteres y el motivo hasta 150.");
             return;
         }
 
-        // 5. Formato y rango de las fechas
-        LocalDate nacimiento;
-        LocalDate fechaCita;
+        final LocalDate nacimiento;
+        final LocalDate fechaCita;
+        final LocalTime hora;
         try {
             nacimiento = LocalDate.parse(textoNacimiento);
             fechaCita = LocalDate.parse(textoFechaCita);
+            hora = LocalTime.parse(cmbHora.getSelectedItem().toString());
         } catch (DateTimeParseException ex) {
             mostrarAviso("Las fechas deben tener el formato aaaa-mm-dd, por ejemplo 2026-12-02.");
             return;
@@ -97,47 +95,88 @@ public class FrmPacienteCita extends javax.swing.JFrame {
             mostrarAviso("La fecha de nacimiento no puede ser futura.");
             return;
         }
-
         if (fechaCita.isBefore(LocalDate.now())) {
             mostrarAviso("La primera cita no puede ser en una fecha anterior a hoy.");
             return;
         }
 
-        LocalTime hora = LocalTime.parse(cmbHora.getSelectedItem().toString());
+        final Paciente paciente = new Paciente(
+                0, identificacion, nombre, telefono, correo, nacimiento.toString());
+        final Cita cita = new Cita(0, fechaCita, hora, motivo, "Pendiente");
 
-        try {
-            // 6. La identificacion no puede estar repetida (tambien la protege el UNIQUE de la tabla)
-            if (citaDao.buscarIdPaciente(identificacion) != 0) {
-                mostrarAviso("Ya existe un paciente con esa identificacion.\n"
-                        + "Para darle otra cita use la ventana de Citas.");
-                return;
+        cambiarEstadoOperacion(true, "Registrando paciente y primera cita...");
+        SwingWorker<Integer, Void> worker = new SwingWorker<Integer, Void>() {
+            @Override
+            protected Integer doInBackground() throws Exception {
+                // Esta comprobacion tambien consulta MySQL: debe ejecutarse fuera del EDT.
+                if (citaDao.buscarIdPaciente(identificacion) != 0) {
+                    throw new IllegalArgumentException(
+                            "Ya existe un paciente con esa identificacion. Para darle otra cita use la ventana de Citas.");
+                }
+                // El DAO realiza paciente + cita en una sola transaccion JDBC.
+                return transaccionDao.registrarPacienteConCita(paciente, cita);
             }
 
-            Paciente paciente = new Paciente(0, identificacion, nombre, telefono, correo, nacimiento.toString());
-            Cita cita = new Cita(0, fechaCita, hora, motivo, "Pendiente"); // el id del paciente lo pone la transaccion
-
-            int idNuevo = transaccionDao.registrarPacienteConCita(paciente, cita);
-
-            JOptionPane.showMessageDialog(this,
-                    "Se registro al paciente " + nombre + " (id " + idNuevo + ")\n"
-                    + "con su primera cita el " + fechaCita + " a las " + hora + ".",
-                    "Registro exitoso", JOptionPane.INFORMATION_MESSAGE);
-            limpiarFormulario();
-
-        } catch (SQLException ex) {
-            // 1062 = dato repetido. Si es por uq_citas_horario, el horario ya estaba ocupado.
-            if (ex.getErrorCode() == 1062 && ex.getMessage().contains("uq_citas_horario")) {
-                JOptionPane.showMessageDialog(this,
-                        "El horario del " + fechaCita + " a las " + hora + " ya esta ocupado.\n\n"
-                        + "Se hizo rollback: no se guardo ni el paciente ni la cita.",
-                        "No se pudo registrar", JOptionPane.WARNING_MESSAGE);
-            } else {
-                JOptionPane.showMessageDialog(this,
-                        "No se pudo completar el registro, así que se hizo rollback y no se guardo nada.\n"
-                        + "Detalle: " + ex.getMessage(),
-                        "Error", JOptionPane.ERROR_MESSAGE);
+            @Override
+            protected void done() {
+                cambiarEstadoOperacion(false, "Nuevo paciente con primera cita");
+                try {
+                    int idNuevo = get();
+                    JOptionPane.showMessageDialog(FrmPacienteCita.this,
+                            "Se registro al paciente " + nombre + " (id " + idNuevo + ")\n"
+                            + "con su primera cita el " + fechaCita + " a las " + hora + ".",
+                            "Registro exitoso", JOptionPane.INFORMATION_MESSAGE);
+                    limpiarFormulario();
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    JOptionPane.showMessageDialog(FrmPacienteCita.this,
+                            "La operacion fue interrumpida.", "Error", JOptionPane.ERROR_MESSAGE);
+                } catch (ExecutionException ex) {
+                    Throwable causa = ex.getCause();
+                    String detalle = causa == null ? ex.getMessage() : causa.getMessage();
+                    if (causa instanceof IllegalArgumentException) {
+                        mostrarAviso(detalle);
+                    } else if (causa instanceof SQLException) {
+                        SQLException sqlEx = (SQLException) causa;
+                        if (sqlEx.getErrorCode() == 1062
+                                && sqlEx.getMessage() != null
+                                && sqlEx.getMessage().contains("uq_citas_horario")) {
+                            JOptionPane.showMessageDialog(FrmPacienteCita.this,
+                                    "El horario del " + fechaCita + " a las " + hora
+                                    + " ya esta ocupado.\n\nSe hizo rollback: no se guardo ni el paciente ni la cita.",
+                                    "No se pudo registrar", JOptionPane.WARNING_MESSAGE);
+                        } else {
+                            JOptionPane.showMessageDialog(FrmPacienteCita.this,
+                                    "No se pudo completar el registro. La transaccion fue revertida.\nDetalle: " + detalle,
+                                    "Error", JOptionPane.ERROR_MESSAGE);
+                        }
+                    } else {
+                        JOptionPane.showMessageDialog(FrmPacienteCita.this,
+                                "No se pudo completar el registro.\nDetalle: " + detalle,
+                                "Error", JOptionPane.ERROR_MESSAGE);
+                    }
+                }
             }
-        }
+        };
+        worker.execute();
+    }
+
+    private void cambiarEstadoOperacion(boolean ocupado, String titulo) {
+        btnGuardar.setEnabled(!ocupado);
+        btnLimpiar.setEnabled(!ocupado);
+        btnCerrar.setEnabled(!ocupado);
+        txtIdentificacion.setEnabled(!ocupado);
+        txtNombre.setEnabled(!ocupado);
+        txtTelefono.setEnabled(!ocupado);
+        txtCorreo.setEnabled(!ocupado);
+        txtFechaNacimiento.setEnabled(!ocupado);
+        txtFechaCita.setEnabled(!ocupado);
+        cmbHora.setEnabled(!ocupado);
+        txtMotivo.setEnabled(!ocupado);
+        setCursor(ocupado
+                ? java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR)
+                : java.awt.Cursor.getDefaultCursor());
+        setTitle(ocupado ? titulo : "Nuevo paciente con primera cita");
     }
 
     /**

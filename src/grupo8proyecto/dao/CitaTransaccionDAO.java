@@ -68,13 +68,19 @@ public class CitaTransaccionDAO {
                 con.commit();
                 return idPaciente;
 
-            } catch (SQLException ex) {
-                // 4. Algo fallo: se deshace TODO, incluido el paciente ya insertado
-                con.rollback();
+            } catch (SQLException | RuntimeException ex) {
+                // 4. Algo fallo: se deshace TODO, incluido el paciente ya insertado.
+                // Tambien se revierte ante errores inesperados de conversion o ejecucion.
+                try {
+                    con.rollback();
+                } catch (SQLException errorRollback) {
+                    ex.addSuppressed(errorRollback);
+                }
                 throw ex;
 
             } finally {
-                // 5. Se deja la conexion como estaba antes
+                // 5. Se restaura el modo de confirmacion antes de devolver la conexion.
+                // try-with-resources cerrara la conexion incluso si esta restauracion falla.
                 con.setAutoCommit(true);
             }
         }

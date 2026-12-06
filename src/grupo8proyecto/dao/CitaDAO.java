@@ -151,7 +151,10 @@ public class CitaDAO {
         String sql = "UPDATE citas SET estado = 'Cancelada' WHERE id_cita = ?";
         try (Connection con = abrirConexion(); PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setInt(1, idCita);
-            ps.executeUpdate();
+            int filas = ps.executeUpdate();
+            if (filas == 0) {
+                throw new SQLException("No se encontro la cita que se desea cancelar (ID " + idCita + ").");
+            }
         }
     }
 
@@ -159,7 +162,10 @@ public class CitaDAO {
         String sql = "DELETE FROM citas WHERE id_cita = ?";
         try (Connection con = abrirConexion(); PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setInt(1, idCita);
-            ps.executeUpdate();
+            int filas = ps.executeUpdate();
+            if (filas == 0) {
+                throw new SQLException("No se encontro la cita que se desea eliminar (ID " + idCita + ").");
+            }
         }
     }
 }
