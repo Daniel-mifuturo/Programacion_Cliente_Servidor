@@ -9,16 +9,16 @@
 --   llaves foraneas, restricciones UNIQUE / NOT NULL / CHECK y datos de prueba.
 --
 -- IMPORTANTE: el script BORRA y vuelve a crear las tablas del sistema.
--- Si la base login_db ya tiene informacion que se quiere conservar,
+-- Si la base dlm_clinica ya tiene informacion que se quiere conservar,
 -- hacer un respaldo antes de ejecutarlo.
 --
 -- =====================================================================
 
-CREATE DATABASE IF NOT EXISTS login_db
+CREATE DATABASE IF NOT EXISTS dlm_clinica
     CHARACTER SET utf8mb4
     COLLATE utf8mb4_unicode_ci;
 
-USE login_db;
+USE dlm_clinica;
 
 -- Se borran en orden inverso a las dependencias (primero la hija "citas").
 DROP TABLE IF EXISTS citas;

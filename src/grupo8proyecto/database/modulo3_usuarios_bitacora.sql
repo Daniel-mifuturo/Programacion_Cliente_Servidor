@@ -1,5 +1,5 @@
 
-USE login_db;
+USE dlm_clinica;
 
 -- =====================================================
 -- MIGRACIÓN SEGURA: MÓDULO 3

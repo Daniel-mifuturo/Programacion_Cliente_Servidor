@@ -1,10 +1,12 @@
 # Modelo de datos, normalización y aspectos técnicos
 
 **Clínica Odontológica DLM · Grupo 8 · Avance 2**
-Responsable: Dereck Vinicio Sánchez Centeno (Integrante 4)
+Responsable: Dereck Vinicio Sánchez Centeno (Integrante 3)
 
 Script de instalación: `src/grupo8proyecto/database/clinica_dlm.sql`
-Base de datos: `login_db` (MySQL 8.0.16 o superior)
+Base de datos: `dlm_clinica` (MySQL 8.0.16 o superior)
+
+> **Cambio desde el Avance 1:** la base de datos se llamaba `login_db`, un nombre que solo describía el inicio de sesión. Se renombró a `dlm_clinica` para que describa el negocio (la Clínica Odontológica DLM). El nombre se actualizó en `config.properties`, en los scripts SQL y en la documentación. Todas las conexiones JDBC pasan por `Conexion.conectar()`, que toma la URL de `config.properties`, así que ninguna clase Java tiene el nombre escrito a mano.
 
 ---
 
@@ -79,7 +81,95 @@ erDiagram
 
 ---
 
-## 3. Restricciones
+## 3. Diccionario de datos
+
+Una tabla por entidad, con sus campos, tipos de datos y restricciones, tal como están en `clinica_dlm.sql`. Todas las tablas usan el motor **InnoDB** (necesario para las llaves foráneas y las transacciones) y el juego de caracteres **utf8mb4** (`utf8mb4_unicode_ci`), para guardar tildes y eñes.
+
+Abreviaturas: **PK** = llave primaria, **FK** = llave foránea, **UK** = valor único, **AI** = `AUTO_INCREMENT`.
+
+### 3.1 `usuarios`
+
+Personas que pueden iniciar sesión en el sistema y su rol.
+
+| Campo | Tipo | Nulo | Predeterminado | Restricciones | Descripción |
+|---|---|---|---|---|---|
+| `id` | `INT` | No | AI | **PK** (`pk_usuarios`) | Identificador del usuario |
+| `nombre_completo` | `VARCHAR(100)` | No | — | — | Nombre y apellidos |
+| `telefono` | `VARCHAR(20)` | No | — | — | Teléfono de contacto |
+| `dato_adicional` | `VARCHAR(100)` | Sí | `NULL` | — | Dato opcional (puesto o área) |
+| `correo` | `VARCHAR(100)` | No | — | **UK** (`uq_usuarios_correo`) | Correo con el que inicia sesión |
+| `contrasena` | `VARCHAR(100)` | No | — | — | Hash SHA-256 de `salt + contraseña`, en hexadecimal |
+| `salt` | `VARCHAR(64)` | No | — | — | Valor aleatorio que se combina con la contraseña |
+| `fecha_registro` | `TIMESTAMP` | No | `CURRENT_TIMESTAMP` | — | Fecha y hora en que se creó la cuenta |
+| `rol` | `VARCHAR(20)` | No | `'USUARIO'` | **CHECK** `chk_usuarios_rol`: `ADMINISTRADOR`, `USUARIO` | Permisos dentro del sistema |
+| `activo` | `TINYINT(1)` | No | `1` | **CHECK** `chk_usuarios_activo`: `0`, `1` | `1` = puede entrar, `0` = cuenta bloqueada |
+
+### 3.2 `pacientes`
+
+Información personal de cada paciente de la clínica.
+
+| Campo | Tipo | Nulo | Predeterminado | Restricciones | Descripción |
+|---|---|---|---|---|---|
+| `id_paciente` | `INT` | No | AI | **PK** (`pk_pacientes`) | Identificador interno del paciente |
+| `identificacion` | `VARCHAR(20)` | No | — | **UK** (`uq_pacientes_identificacion`) | Cédula o documento del paciente |
+| `nombre` | `VARCHAR(100)` | No | — | Índice `idx_pacientes_nombre` | Nombre completo |
+| `telefono` | `VARCHAR(20)` | No | — | — | Teléfono de contacto |
+| `correo` | `VARCHAR(100)` | No | — | Índice `idx_pacientes_correo` (no único, ver sección 4) | Correo de contacto |
+| `fecha_nacimiento` | `DATE` | No | — | — | Fecha de nacimiento |
+
+### 3.3 `citas`
+
+Citas odontológicas. Cada cita pertenece a un paciente.
+
+| Campo | Tipo | Nulo | Predeterminado | Restricciones | Descripción |
+|---|---|---|---|---|---|
+| `id_cita` | `INT` | No | AI | **PK** (`pk_citas`) | Identificador de la cita |
+| `id_paciente` | `INT` | No | — | **FK** (`fk_citas_pacientes`) → `pacientes.id_paciente`; índice `idx_citas_paciente` | Paciente de la cita |
+| `fecha` | `DATE` | No | — | **UK** compuesta `uq_citas_horario (fecha, hora)`; índice `idx_citas_fecha` | Día de la cita |
+| `hora` | `TIME` | No | — | **UK** compuesta `uq_citas_horario (fecha, hora)` | Hora de la cita (08:00 a 17:00) |
+| `motivo` | `VARCHAR(150)` | No | — | — | Motivo o tratamiento |
+| `estado` | `VARCHAR(20)` | No | `'Pendiente'` | **CHECK** `chk_citas_estado`: `Pendiente`, `Confirmada`, `Cancelada`, `Atendida` | Situación de la cita |
+
+### 3.4 `bitacora_accesos`
+
+Historial de todos los intentos de inicio de sesión.
+
+| Campo | Tipo | Nulo | Predeterminado | Restricciones | Descripción |
+|---|---|---|---|---|---|
+| `id_bitacora` | `INT` | No | AI | **PK** (`pk_bitacora_accesos`) | Identificador del registro |
+| `correo` | `VARCHAR(150)` | No | — | Índice `idx_bitacora_correo` (sin FK, ver sección 2) | Correo que se usó en el intento |
+| `resultado` | `VARCHAR(20)` | No | — | **CHECK** `chk_bitacora_resultado`: `EXITOSO`, `FALLIDO`, `INACTIVO` | Resultado del intento |
+| `fecha_hora` | `DATETIME` | No | — | Índice `idx_bitacora_fecha` | Momento del intento |
+
+### 3.5 Llaves primarias, foráneas y relaciones
+
+**Llaves primarias.** Todas son de una sola columna, numéricas y con `AUTO_INCREMENT`. Son llaves sustitutas: no cambian aunque cambien los datos del registro (por ejemplo, la identificación de un paciente mal digitada).
+
+| Tabla | Llave primaria | Restricción |
+|---|---|---|
+| `usuarios` | `id` | `pk_usuarios` |
+| `pacientes` | `id_paciente` | `pk_pacientes` |
+| `citas` | `id_cita` | `pk_citas` |
+| `bitacora_accesos` | `id_bitacora` | `pk_bitacora_accesos` |
+
+**Llaves foráneas.**
+
+| Restricción | Tabla hija (columna) | Tabla padre (columna) | Al eliminar | Al actualizar |
+|---|---|---|---|---|
+| `fk_citas_pacientes` | `citas (id_paciente)` | `pacientes (id_paciente)` | `RESTRICT` | `CASCADE` |
+
+**Relaciones.**
+
+| Relación | Cardinalidad | Cómo se implementa |
+|---|---|---|
+| `pacientes` — `citas` | 1 a N: un paciente tiene cero o muchas citas, y cada cita pertenece a un solo paciente | FK `citas.id_paciente`, que no admite `NULL` |
+| `usuarios` — `bitacora_accesos` | Lógica, por el correo. Sin FK, a propósito | Se cruzan por `correo` cuando se necesita (ver sección 2) |
+
+**Llaves únicas (candidatas).** Además de la PK, estos campos identifican un registro y no se pueden repetir: `usuarios.correo`, `pacientes.identificacion` y la pareja `citas (fecha, hora)`.
+
+---
+
+## 4. Restricciones
 
 | Tabla | Restricción | Para qué sirve |
 |---|---|---|
@@ -99,7 +189,7 @@ erDiagram
 
 ---
 
-## 4. Justificación de la Tercera Forma Normal (3FN)
+## 5. Justificación de la Tercera Forma Normal (3FN)
 
 ### Primera Forma Normal (1FN)
 * Cada tabla tiene llave primaria (`id`, `id_paciente`, `id_cita`, `id_bitacora`).
@@ -122,7 +212,7 @@ erDiagram
 
 ---
 
-## 5. Conexión JDBC compartida (`grupo8proyecto.conexion.Conexion`)
+## 6. Conexión JDBC compartida (`grupo8proyecto.conexion.Conexion`)
 
 * La conexión está **centralizada** en una sola clase, pero **no se guarda una conexión global**. Cada llamada a `Conexion.conectar()` (o `getConnection()`) abre una conexión nueva.
 * Cada DAO la cierra con `try-with-resources`. Cada hilo (SwingWorker) obtiene la suya, así que nunca se comparte una conexión entre hilos.
@@ -134,7 +224,7 @@ El driver está en `lib/mysql-connector-j-8.4.0.jar` y el proyecto lo referencia
 
 ---
 
-## 6. Exportación CSV (`grupo8proyecto.utilidades.ExportadorCSV`)
+## 7. Exportación CSV (`grupo8proyecto.utilidades.ExportadorCSV`)
 
 En la ventana **Pacientes**, el botón **Exportar CSV**:
 1. Abre un `JFileChooser` para elegir dónde guardar el archivo (nombre sugerido: `pacientes.csv`).
@@ -152,7 +242,7 @@ ID,Identificacion,Nombre,Telefono,Correo,Fecha de nacimiento
 
 ---
 
-## 7. Concurrencia con SwingWorker
+## 8. Concurrencia con SwingWorker
 
 | Ventana | Operación en segundo plano | Cómo se informa al usuario |
 |---|---|---|
@@ -182,7 +272,7 @@ worker.execute();
 
 ---
 
-## 8. Pruebas de instalación de la base de datos
+## 9. Pruebas de instalación de la base de datos
 
 Se hicieron sobre MySQL Server 8.4, con el script ejecutado en una base vacía:
 
